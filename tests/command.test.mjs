@@ -11,6 +11,9 @@
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import {
   helpText, cleanPath, parseCommandInput, buildUserMessage,
   buildWorkMessage, registerHandianCommand,
@@ -44,10 +47,61 @@ test('off / status / help 三个控制词', () => {
 })
 
 test('路径 → task + 范围', () => {
-  const r = parseCommandInput('原始文件/3830500541.json', 'P')
+  const base = path.resolve('P')
+  const r = parseCommandInput('原始文件/3830500541.json', base)
   assert.equal(r.kind, 'task')
-  assert.equal(r.scope.target, 'P\\原始文件\\3830500541.json'.replace(/\\/g, '\\'))
+  assert.equal(r.scope.target, path.join(base, '原始文件/3830500541.json'))
   assert.equal(r.scope.kind, 'translate')
+})
+
+test('绝对路径也接受', () => {
+  const abs = path.resolve('/tmp/xx/原始文件/a.json')
+  const r = parseCommandInput(abs, 'P')
+  assert.equal(r.kind, 'task')
+  assert.equal(r.scope.target, abs)
+  assert.equal(r.scope.kind, 'translate')
+})
+
+test('带引号的绝对路径（含空格）也能解析', () => {
+  const abs = path.resolve('/tmp/My Project/原始文件/a b.json')
+  const r = parseCommandInput(`"${abs}" 看术语`, 'P')
+  assert.equal(r.kind, 'task')
+  assert.equal(r.scope.target, abs)
+  assert.equal(r.scope.note, '看术语')
+})
+
+test('~ 展开', () => {
+  const r = parseCommandInput('~/x.json', 'P')
+  assert.equal(r.kind, 'task')
+  assert.equal(r.scope.target, path.join(os.homedir(), 'x.json'))
+})
+
+test('相对路径优先相对 projectRoot；找不到再试 cwd', () => {
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'hd-cwd-'))
+  fs.writeFileSync(path.join(cwd, 'only-in-cwd.json'), '{}', 'utf8')
+  try {
+    const r = parseCommandInput('only-in-cwd.json', 'P', cwd)
+    assert.equal(r.kind, 'task')
+    assert.equal(r.scope.target, path.join(cwd, 'only-in-cwd.json'))
+  } finally {
+    fs.rmSync(cwd, { recursive: true, force: true })
+  }
+})
+
+test('带空格的未加引号路径：按存在的路径切分', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'hd-space-'))
+  const dir = path.join(base, 'My Project')
+  fs.mkdirSync(path.join(dir, '原始文件'), { recursive: true })
+  const file = path.join(dir, '原始文件', 'a b.json')
+  fs.writeFileSync(file, '{}', 'utf8')
+  try {
+    const r = parseCommandInput(`${file} 重点看术语`, base)
+    assert.equal(r.kind, 'task')
+    assert.equal(r.scope.target, file)
+    assert.equal(r.scope.note, '重点看术语')
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true })
+  }
 })
 
 test('路径带说明：说明原样保留', () => {

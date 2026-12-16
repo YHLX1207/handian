@@ -30,6 +30,8 @@
  *   · 注入什么工作协议（告诉 agent 完整流程与维护清单）
  * 范围同样从日志折叠：重启/恢复后依然正确，且**只属于当前会话**。
  */
+import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import type { Paths } from './paths.ts'
 
@@ -95,33 +97,105 @@ export function unquote(raw: string): string {
   return s.trim()
 }
 
+/** 把 `~` 展开成 home（`~/x` / `~\x` / `~`）。 */
+export function expandTilde(raw: string): string {
+  const s = unquote(raw)
+  if (s === '~') return os.homedir()
+  if (s.startsWith('~/') || s.startsWith('~\\')) return path.join(os.homedir(), s.slice(2))
+  return s
+}
+
+/**
+ * 把用户输入的路径解析成绝对路径。
+ *
+ * 支持：
+ *   · 绝对路径（`D:\...` / `D:/...` / `/abs/...`）
+ *   · 相对路径（相对 `baseDir`，如 `原始文件/x.json`、`./x.json`、`../x`）
+ *   · `~` 展开（`~/...`）
+ *   · 首尾引号（`"a b.json"`）
+ */
+export function resolveUserPath(raw: string, baseDir: string): string {
+  const s = expandTilde(unquote(raw))
+  if (!s) return ''
+  return path.resolve(baseDir, s)
+}
+
+/** 在若干基准目录下试路径是否存在；返回第一个存在的绝对路径（否则 null）。 */
+function findExisting(raw: string, baseDirs: string[]): string | null {
+  for (const base of baseDirs) {
+    const abs = resolveUserPath(raw, base)
+    if (abs && fs.existsSync(abs)) return abs
+  }
+  return null
+}
+
+/**
+ * 把 `/hd` 的参数拆成「路径 + 说明」。
+ *
+ * 难点：路径里可能有空格（如 `Program Files`），而说明也在空格后面。
+ * 做法：
+ *   · 带引号 → 引号内整体是路径，后面是说明；
+ *   · 不带引号 → 从最长前缀开始试，找到**真实存在**的那一段作为路径，
+ *     剩余部分作为说明；都找不到就退回第一个 token（交给 command 报「不存在」）。
+ */
+export function splitPathAndNote(
+  rawArgs: string,
+  baseDirs: string[],
+): { pathText: string; note: string } {
+  const raw = String(rawArgs ?? '').trim()
+  if (!raw) return { pathText: '', note: '' }
+  const quoted = /^(["'])(.*?)\1\s*(.*)$/.exec(raw)
+  if (quoted) return { pathText: quoted[2], note: quoted[3].trim() }
+
+  const tokens = raw.split(/\s+/)
+  for (let k = tokens.length; k >= 1; k--) {
+    const cand = tokens.slice(0, k).join(' ')
+    if (findExisting(cand, baseDirs)) {
+      return { pathText: cand, note: tokens.slice(k).join(' ').trim() }
+    }
+  }
+  return { pathText: tokens[0] ?? '', note: tokens.slice(1).join(' ').trim() }
+}
+
 /**
  * 把 `/hd` 后面的输入解析成工作范围。
  *
  * 语义（尽量简单，不做 CLI 开关）：
- *   · 第一个 token 是路径（或 `维护`）→ 取它作为范围，其余作为 note
+ *   · 路径（绝对 / 相对 / `~` / 引号）或 `维护` → 作为范围，其余作为 note
  *   · 不是路径且不是维护词 → 当作自然语言任务（无固定范围）
- * 注意：这里**不检查路径是否存在**（纯函数、无 IO）；存在性由 command 层校验。
+ *
+ * 相对路径依次相对 `projectRoot` 与 `cwd`（会话工作目录）解析；
+ * 存在性用 `fs.existsSync` 校验（command 层仍会再确认并报错）。
  */
-export function parseScope(rawArgs: string, projectRoot: string): WorkScope | undefined {
+export function parseScope(
+  rawArgs: string,
+  projectRoot: string,
+  cwd = '',
+): WorkScope | undefined {
   const raw = String(rawArgs ?? '').trim()
   if (!raw) return undefined
   const first = raw.split(/\s+/)[0] ?? ''
-  const rest = raw.slice(first.length).trim()
   const word = first.toLowerCase()
 
   if (MAINTAIN_WORDS.has(word)) {
-    return { target: '', kind: 'maintain', note: rest || undefined }
+    return { target: '', kind: 'maintain', note: raw.slice(first.length).trim() || undefined }
   }
 
-  // 看起来像路径才当路径：含分隔符、或带扩展名、或就是目录名
+  const baseDirs = [projectRoot, cwd].filter((d) => typeof d === 'string' && d.trim() !== '')
+  if (baseDirs.length === 0) baseDirs.push(process.cwd())
+
+  const { pathText, note } = splitPathAndNote(raw, baseDirs)
+  if (!pathText) return undefined
+  const p = unquote(pathText)
   const looksLikePath =
-    /[\\/]/.test(first) || /\.[A-Za-z0-9]{1,6}$/.test(first) || first === '.'
+    /[\\/]/.test(p) || /\.[A-Za-z0-9]{1,6}$/.test(p) || p === '.' || p === '..' ||
+    findExisting(p, baseDirs) !== null
   if (!looksLikePath) return undefined
 
-  const target = path.isAbsolute(first) ? first : path.join(projectRoot, first)
+  const found = findExisting(p, baseDirs)
+  const target = found ?? resolveUserPath(p, baseDirs[0])
   const kind = classifyTarget(target)
-  return { target, kind, note: rest || undefined }
+  return { target, kind, note: note || undefined }
 }
 
 /**
@@ -217,10 +291,14 @@ export function getActivation(agent: unknown): ActivationState {
  * 取 args 的第一个 token，按 projectRoot 解析成绝对路径并分类。
  * 对 `维护` 等词保持 maintain。
  */
-export function resolveScope(state: ActivationState, projectRoot: string): WorkScope | undefined {
+export function resolveScope(
+  state: ActivationState,
+  projectRoot: string,
+  cwd = '',
+): WorkScope | undefined {
   if (!state.active || !state.scope) return undefined
   const raw = state.scope.target
-  const parsed = parseScope(raw, projectRoot)
+  const parsed = parseScope(raw, projectRoot, cwd)
   if (parsed) return parsed
   // 自然语言（不是路径）：保留原文，kind=auto
   return { target: '', kind: 'auto', note: raw }
