@@ -14,6 +14,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -702,7 +703,7 @@ test('渲染：确认条出现后点「取消」能消掉', () => {
 test('bundle：安装副本与构建产物逐字节一致', () => {
   const libFile = path.join(ROOT, 'lib', 'client', 'client.js')
   const instFile = path.join(
-    process.env.DSH_HOME || 'C:/Users/YHLX/.dsh',
+    process.env.DSH_HOME || path.join(os.homedir(), '.dsh'),
     'profiles', 'desktop', 'node_modules', 'handian', 'lib', 'client', 'client.js',
   )
   if (!fs.existsSync(instFile)) {

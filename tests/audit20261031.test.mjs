@@ -267,7 +267,7 @@ test('A6 YAML：清单里 include 与键同缩进时，后续根与其它字段�
 })
 
 test('A6 YAML：真实 .hd/sources.yml 仍解析出 4 个知识根', () => {
-  const real = path.join(process.env.DSH_HOME || 'C:/Users/YHLX/.dsh', 'handian', '.hd', 'sources.yml')
+  const real = path.join(process.env.DSH_HOME || path.join(os.homedir(), '.dsh'), 'handian', '.hd', 'sources.yml')
   if (!fs.existsSync(real)) return       // 没装到本机时跳过
   const r = yaml.parseYaml(fs.readFileSync(real, 'utf8'))
   assert.equal(r.knowledge_roots.length, 4)

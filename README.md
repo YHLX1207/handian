@@ -80,8 +80,10 @@ Project Zomboid B42 模组汉化的**知识库 + 半自动流水线**，以 DSH 
 数据位置由 `~/.dsh/handian-location.json` 决定：
 
 ```json
-{ "kbRoot": "C:/Users/YHLX/.dsh/handian", "projectRoot": "D:/.../汉化" }
+{ "kbRoot": "~/.dsh/handian", "projectRoot": "/path/to/your/localization-project" }
 ```
+
+> 示例是占位值：真实值由安装位置决定，不要把本机路径写进仓库。
 
 LLM（模式 A 与知识提炼需要）三个设置键：
 
