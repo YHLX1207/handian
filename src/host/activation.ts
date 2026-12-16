@@ -188,7 +188,7 @@ export function parseScope(
   if (!pathText) return undefined
   const p = unquote(pathText)
   const knownDir = new Set([
-    '待汉化', '待审查', '待上传', '已上传', '工作区',
+    '待汉化', '待审查', '待上传', '已上传',
     // 兼容旧布局（发布快照里可能仍是这些名字）
     '原始文件', '汉化成果',
   ])
