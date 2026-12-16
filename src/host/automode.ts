@@ -187,15 +187,28 @@ function readFileUnits(doc: unknown): FileUnit[] {
  */
 export const TM_STAGE_PRIORITY = ['已上传', '待上传', '待审查'] as const
 
+/** 递归列出某个阶段目录下的全部 JSON（`待审查/新译`、`待审查/回流`）。 */
+function stageJsonFiles(dir: string): string[] {
+  const out: string[] = []
+  const walk = (d: string): void => {
+    for (const ent of fs.readdirSync(d, { withFileTypes: true })) {
+      const full = path.join(d, ent.name)
+      if (ent.isDirectory()) walk(full)
+      else if (ent.name.endsWith('.json')) out.push(full)
+    }
+  }
+  walk(dir)
+  return out
+}
+
 export function buildTm(p: Paths, excludeFile: string): Map<string, string> {
   const tm = new Map<string, string>()
   const root = projectRoot(p)
   for (const d of TM_STAGE_PRIORITY) {
     const dir = path.join(root, d)
     if (!fs.existsSync(dir)) continue
-    for (const f of fs.readdirSync(dir)) {
-      if (!f.endsWith('.json')) continue
-      const full = path.join(dir, f)
+    for (const full of stageJsonFiles(dir)) {
+      const f = path.basename(full)
       if (path.resolve(full) === path.resolve(excludeFile)) continue
       try {
         const doc = readDoc(full)
@@ -214,6 +227,20 @@ export function buildTm(p: Paths, excludeFile: string): Map<string, string> {
     }
   }
   return tm
+}
+
+/**
+ * 输入文件属于哪条车道，产出就落到对应的 `待审查/<车道>`。
+ *
+ * 兼容旧路径 `待汉化/`、`待校正/`；`待审查/` 自身也按子目录判断，
+ * 其它路径默认落到 `待审查/新译`。
+ */
+export function inferTargetDir(file: string): string {
+  const s = String(file).replace(/\\/g, '/')
+  if (/(^|\/)待处理\/回流\//.test(s) || /(^|\/)待校正\//.test(s) || /(^|\/)待审查\/回流\//.test(s)) {
+    return '待审查/回流'
+  }
+  return '待审查/新译'
 }
 
 /**
@@ -492,7 +519,7 @@ export async function runAuto(
   } = {},
 ): Promise<AutoResult> {
   const dryRun = opts.dryRun !== false
-  const targetDir = opts.targetDir ?? '待审查'
+  const targetDir = opts.targetDir ?? inferTargetDir(opts.file)
   const now = deps.now ?? (() => new Date().toISOString())
 
   // ── 接单 ──────────────────────────────────────────────────

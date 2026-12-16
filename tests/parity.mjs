@@ -155,7 +155,7 @@ const record = (name, v, note = '') => { values[name] = { value: String(v), note
    *
    * 改为按阶段优先级找第一个存在的候选文件。
    */
-  const candidates = ['待审查', '待上传', '已上传']
+  const candidates = ['待审查/新译', '待审查/回流', '待上传', '已上传']
     .map((d) => `${d}/3820971639.json`)
   const found = candidates.find((f) => {
     try { return fs.statSync(path.join(PROJ, f)).isFile() } catch { return false }

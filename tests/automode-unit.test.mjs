@@ -214,7 +214,25 @@ test('端到端：dryRun 不写盘', async () => {
   const r = await runAuto(p, { file: '待汉化/a.json', dryRun: true, useLlm: false }, null, { skipCheck: true })
   assert.equal(r.passport.written, false)
   assert.equal(r.output, null)
-  assert.equal(fs.existsSync(path.join(proj, '待审查', 'a.json')), false)
+  assert.equal(fs.existsSync(path.join(proj, '待审查', '新译', 'a.json')), false)
+})
+
+test('端到端：回流输入写到 待审查/回流', async () => {
+  const { proj, kb } = makeFixture()
+  fs.mkdirSync(path.join(proj, '待处理', '回流'), { recursive: true })
+  const target = {
+    M: { G: { K1: { OriginalText: 'Heater', 'Translated_zh-CN': '加热器' } } },
+  }
+  fs.writeFileSync(path.join(proj, '待处理', '回流', 'a.json'), JSON.stringify(target), 'utf8')
+  const p = { kbRoot: kb, projectRoot: proj }
+  const r = await runAuto(
+    p,
+    { file: '待处理/回流/a.json', dryRun: false, useLlm: false },
+    null,
+    { skipCheck: true },
+  )
+  assert.equal(r.passport.written, true)
+  assert.ok(fs.existsSync(path.join(proj, '待审查', '回流', 'a.json')))
 })
 
 test('端到端：checkOk 为 false 时拒绝写盘', async () => {
@@ -227,7 +245,7 @@ test('端到端：checkOk 为 false 时拒绝写盘', async () => {
   // skipCheck 会给 checkOk=true；这里用 dryRun=false + skipCheck 才能写
   const r = await runAuto(p, { file: '待汉化/a.json', dryRun: false, useLlm: false }, null, { skipCheck: true })
   assert.equal(r.passport.written, true)
-  assert.ok(fs.existsSync(path.join(proj, '待审查', 'a.json')))
+  assert.ok(fs.existsSync(path.join(proj, '待审查', '新译', 'a.json')))
 })
 
 test('护照渲染含安全边界', async () => {

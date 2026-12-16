@@ -21,7 +21,7 @@ Project Zomboid B42 模组汉化的**知识库 + 半自动流水线**，以 DSH 
 ```
 
 输入统一放在 `待处理/` 下：`新译/`（新模组）与 `回流/`（旧翻译回流）**同流程**，
-都按翻译处理（空译补全、已译校对），产物只写 `待审查`。
+都按翻译处理（空译补全、已译校对），产物只写 `待审查/新译` 或 `待审查/回流`（按输入车道自动分）。
 旧路径 `待汉化/`、`待校正/` 的兼容链接已移除，请统一使用 `待处理/新译`、`待处理/回流`。
 
 多个路径或一个目录会建立**有序任务队列**：
@@ -120,7 +120,7 @@ dsh plugin --profile desktop add file:<本包目录或 .tgz>
 
 ```powershell
 node build.mjs                       # .ts → lib/*.js（Node 内置类型剥离，零第三方依赖）
-node --test "tests/**/*.test.mjs"    # 652 项
+node --test "tests/**/*.test.mjs"    # 653 项
 node selfcheck.mjs                   # 39 项插件清单审计
 node tests/parity.mjs                # 18 项对照基线
 ```

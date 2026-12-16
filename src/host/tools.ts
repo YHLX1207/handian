@@ -1475,7 +1475,7 @@ export function registerTools(
         },
         targetDir: {
           type: 'string',
-          description: '写入哪个成果目录（默认 待审查；不允许 已上传）',
+    description: '写入哪个成果目录（默认按输入车道写入 待审查/新译 或 待审查/回流；不允许 已上传）',
         },
       },
       required: ['file'],
@@ -1493,8 +1493,9 @@ export function registerTools(
         }
       }
 
-      const targetDir = str(args.targetDir, '待审查')
-      if (targetDir === '已上传') {
+      // 不传 targetDir 时交给 runAuto 按输入车道推断（待审查/新译 或 待审查/回流）
+      const targetDir = args.targetDir ? str(args.targetDir) : undefined
+      if (targetDir && (targetDir === '已上传' || targetDir.startsWith('已上传'))) {
         return {
           ok: false,
           error: {
