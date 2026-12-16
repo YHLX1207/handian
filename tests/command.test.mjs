@@ -181,6 +181,82 @@ test('工作消息对自然语言任务保留原文', () => {
   assert.match(t, /把 a\.json 翻了/)
 })
 
+test('多个路径 → 有序任务队列（不是说明）', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'hd-queue-'))
+  const dir = path.join(base, '待汉化')
+  fs.mkdirSync(dir, { recursive: true })
+  const a = path.join(dir, 'a.json')
+  const b = path.join(dir, 'b.json')
+  const c = path.join(dir, 'c.json')
+  for (const f of [a, b, c]) fs.writeFileSync(f, '{}', 'utf8')
+  try {
+    const r = parseCommandInput(`"${a}" "${b}" "${c}"`, base)
+    assert.equal(r.kind, 'task')
+    assert.equal(r.scope.kind, 'queue')
+    assert.deepEqual(r.scope.targets, [a, b, c])
+    assert.equal(r.scope.note, undefined)
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true })
+  }
+})
+
+test('多路径之后仍保留说明', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'hd-queue-note-'))
+  const dir = path.join(base, '待汉化')
+  fs.mkdirSync(dir, { recursive: true })
+  const a = path.join(dir, 'a.json')
+  const b = path.join(dir, 'b.json')
+  for (const f of [a, b]) fs.writeFileSync(f, '{}', 'utf8')
+  try {
+    const r = parseCommandInput(`待汉化/a.json 待汉化/b.json 重点看术语`, base)
+    assert.equal(r.scope.kind, 'queue')
+    assert.deepEqual(r.scope.targets, [a, b])
+    assert.equal(r.scope.note, '重点看术语')
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true })
+  }
+})
+
+test('批量工作消息：编号任务 + 严格一次一个 + 门禁', () => {
+  const p = { kbRoot: 'K', projectRoot: 'P' }
+  const t = buildWorkMessage({
+    target: 'P/待汉化/a.json',
+    kind: 'queue',
+    targets: ['P/待汉化/a.json', 'P/待审查/b.json'],
+  }, '', p)
+  assert.match(t, /任务列表/)
+  assert.match(t, /1\. \[翻译\] P\/待汉化\/a\.json/)
+  assert.match(t, /2\. \[校对\/润色\] P\/待审查\/b\.json/)
+  assert.match(t, /一次只处理一个/)
+  assert.match(t, /不要并行/)
+  assert.match(t, /check\.py/)
+})
+
+test('handler：目录展开成任务队列并 steer 完整列表', async () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'hd-handler-queue-'))
+  const dir = path.join(base, '待审查')
+  fs.mkdirSync(dir, { recursive: true })
+  for (const n of ['b.json', 'a.json']) fs.writeFileSync(path.join(dir, n), '{}', 'utf8')
+  try {
+    const { ctx, registered } = makeCtx()
+    registerHandianCommand(ctx, { paths: () => ({ kbRoot: 'K', projectRoot: base }) })
+    const steered = []
+    const r = await registered[0].handler({
+      agent: { steer: (m) => steered.push(m) },
+      rawInput: '待审查',
+    })
+    assert.equal(r.kind, 'success')
+    assert.match(r.text, /任务列表：2 个文件/)
+    const text = steered[0].content[0].text
+    assert.match(text, /任务列表/)
+    const aAt = text.indexOf(path.join(dir, 'a.json'))
+    const bAt = text.indexOf(path.join(dir, 'b.json'))
+    assert.ok(aAt > 0 && bAt > aAt, '应按文件名排序')
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true })
+  }
+})
+
 /** 造一个能捕获注册的假 ctx。 */
 function makeCtx() {
   const registered = []

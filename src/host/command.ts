@@ -23,7 +23,7 @@ import { randomUUID } from 'node:crypto'
 import type { Paths } from './paths.ts'
 import {
   COMMAND_ALIAS, renderActivationState,
-  getActivation, parseScope, resolveScope, resolveUserPath,
+  classifyTarget, getActivation, parseScope, resolveScope, resolveUserPath,
   type WorkScope,
 } from './activation.ts'
 import { runAuto } from './automode.ts'
@@ -48,6 +48,8 @@ export function helpText(): string {
     `  /${COMMAND_ALIAS} 待汉化/3830500541.json`,
     `  /${COMMAND_ALIAS} "D:/项目/汉化/待汉化/3830500541.json"`,
     `  /${COMMAND_ALIAS} 待审查/2459400130.json 重点看直译腔`,
+    `  /${COMMAND_ALIAS} "待汉化/a.json" "待汉化/b.json" "待汉化/c.json"`,
+    '  （多个路径 → 按顺序建立任务列表，一次处理一个）',
     `  /${COMMAND_ALIAS} 待审查`,
     `  /${COMMAND_ALIAS} 维护`,
     '',
@@ -120,8 +122,16 @@ const KIND_ACTION: Record<WorkScope['kind'], string> = {
   translate: '翻译这个文件（空缺条目补译，已译的按规范校对）',
   proofread: '校对并润色这个成果文件（不要新增无关内容）',
   batch: '处理这个目录下的全部文件',
+  queue: '按任务列表依次处理这些文件（一次一个，不并行）',
   maintain: '维护汉典本身（体检、补档案、术语回流、知识沉淀）',
   auto: '按路径内容判断该做什么',
+}
+
+const TARGET_LABEL: Record<string, string> = {
+  translate: '翻译',
+  proofread: '校对/润色',
+  auto: '自动判断',
+  batch: '目录',
 }
 
 /**
@@ -132,7 +142,19 @@ const KIND_ACTION: Record<WorkScope['kind'], string> = {
  */
 export function buildWorkMessage(scope: WorkScope | undefined, text: string, p: Paths): string {
   const lines: string[] = ['【汉典工作模式】']
-  if (scope && scope.target) {
+  if (scope?.targets?.length) {
+    lines.push(`工作范围：${scope.targets.length} 个文件（任务队列）`)
+    lines.push(`活种：${KIND_ACTION.queue}`)
+    lines.push('')
+    lines.push(`任务列表（按顺序逐个处理）：`)
+    scope.targets.forEach((t, i) => {
+      lines.push(`  ${i + 1}. [${TARGET_LABEL[classifyTarget(t)] ?? '自动判断'}] ${t}`)
+    })
+    lines.push('')
+    lines.push('执行要求：**一次只处理一个文件**；当前文件走完 `hd_prep` → 翻译/校对 → 门禁 → 写 `待审查` → 自检，')
+    lines.push('并确认 `check.py` 零 error 后，才进入下一个。**不要并行、不要跳步、不要为赶进度降低质量**。')
+    lines.push('某个文件门禁不过：不要写盘，记录原因并继续下一个；最后统一报告失败项与待人工项。')
+  } else if (scope && scope.target) {
     lines.push(`工作范围：${scope.target}`)
     lines.push(`活种：${KIND_ACTION[scope.kind]}`)
   } else {
@@ -260,14 +282,48 @@ export function registerHandianCommand(hostCtx: unknown, deps: CommandDeps): voi
               }
 
               case 'task': {
-                // 路径存在性校验：给了路径却不存在 → 报错而不是让 agent 乱猜
+                // 路径校验 + 批量任务展开。
+                // 多个文件 / 一个目录 → 有序任务列表；不要只取第一个路径。
                 let scope = parsed.scope
-                if (scope && scope.target) {
-                  const { abs, exists } = resolveTarget(scope.target, p.projectRoot, cwd)
-                  if (!exists) {
-                    return { kind: 'error', text: `路径不存在：${abs}` }
+                if (scope && (scope.targets?.length || scope.target)) {
+                  const rawTargets = scope.targets?.length ? scope.targets : [scope.target]
+                  const resolved: string[] = []
+                  const seen = new Set<string>()
+                  for (const rawTarget of rawTargets) {
+                    const { abs, exists } = resolveTarget(rawTarget, p.projectRoot, cwd)
+                    if (!exists) {
+                      return { kind: 'error', text: `路径不存在：${abs}` }
+                    }
+                    let files: string[]
+                    try {
+                      files = fs.statSync(abs).isDirectory()
+                        ? fs.readdirSync(abs)
+                          .filter((f) => f.toLowerCase().endsWith('.json'))
+                          .sort()
+                          .map((f) => path.join(abs, f))
+                        : [abs]
+                    } catch {
+                      return { kind: 'error', text: `无法读取路径：${abs}` }
+                    }
+                    if (!files.length) {
+                      return { kind: 'error', text: `目录里没有可处理的 .json：${abs}` }
+                    }
+                    for (const f of files) {
+                      const key = f.replace(/\\/g, '/').toLowerCase()
+                      if (seen.has(key)) continue
+                      seen.add(key)
+                      resolved.push(f)
+                    }
                   }
-                  scope = { ...scope, target: abs }
+                  if (resolved.length > 200) {
+                    return {
+                      kind: 'error',
+                      text: `任务列表过长（${resolved.length} 个）。请分批处理，每批不超过 200 个。`,
+                    }
+                  }
+                  scope = resolved.length > 1
+                    ? { ...scope, target: resolved[0]!, targets: resolved, kind: 'queue' }
+                    : { ...scope, target: resolved[0]!, targets: undefined, kind: classifyTarget(resolved[0]!) }
                 }
                 const message = buildWorkMessage(scope, parsed.text ?? '', p)
                 if (typeof a?.steer !== 'function') {
@@ -277,7 +333,11 @@ export function registerHandianCommand(hostCtx: unknown, deps: CommandDeps): voi
                   }
                 }
                 a.steer(buildUserMessage(message))
-                const label = scope?.target ? `工作范围：${scope.target}` : '自然语言任务'
+                const label = scope?.targets?.length
+                  ? `任务列表：${scope.targets.length} 个文件`
+                  : scope?.target
+                    ? `工作范围：${scope.target}`
+                    : '自然语言任务'
                 return {
                   kind: 'success',
                   text: `汉典已唤醒（本会话），已把工作指令交给 agent。\n${label}`,

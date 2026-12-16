@@ -1,6 +1,6 @@
 {
   "name": "handian",
-  "version": "1.7.1",
+  "version": "1.8.0",
   "private": false,
   "type": "module",
   "description": "汉典：Project Zomboid 模组汉化知识库与半自动流水线（DSH 宿主插件 + 内嵌面板）",
