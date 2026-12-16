@@ -120,7 +120,7 @@ test('隔离：项目内会话注册 /hd', () => {
     cb({ agent: makeAgent(cfg.projectRoot, sink) })
   }
   assert.ok(sink.some((d) => d.name === 'hd'), '项目内应注册 /hd')
-  assert.ok(sink.some((d) => d.name === 'handian'))
+  assert.ok(!sink.some((d) => d.name === 'handian'), '不应再注册 /handian')
   void registeredCommands
 })
 

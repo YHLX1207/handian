@@ -213,7 +213,7 @@ export function registerTools(
    *
    * `when` 是宿主的逐步骤激活条件（`@deepseek-ai/dsh-tools` 的
    * `ToolRegistrationOptions.when`）：返回 false 时该工具
-   * **既不进入工具声明，也不参与分派**。于是未 `/handian` 的会话里，
+   * **既不进入工具声明，也不参与分派**。于是未 `/hd` 的会话里，
    * 这 26 个工具对模型完全不存在 —— 不占 token、不进缓存前缀。
    *
    * 状态来自会话日志折叠（见 `activation.ts`），所以重启/恢复后依然正确。

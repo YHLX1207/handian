@@ -195,10 +195,10 @@ function makeCtx() {
 
 const paths = { kbRoot: 'K', projectRoot: 'P' }
 
-test('注册两个名字：/hd 先、/handian 后', () => {
+test('只注册 /hd（不注册 /handian）', () => {
   const { ctx, registered } = makeCtx()
   registerHandianCommand(ctx, { paths: () => paths })
-  assert.deepEqual(registered.map((d) => d.name), ['hd', 'handian'])
+  assert.deepEqual(registered.map((d) => d.name), ['hd'])
   for (const d of registered) {
     assert.ok(d.description)
     assert.ok(d.input.hint)

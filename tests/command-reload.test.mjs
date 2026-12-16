@@ -36,7 +36,7 @@ test('重复注册同一 ctx 不会抛 already registered', () => {
   assert.ok(live.has('hd'))
   // 模拟插件重载：同一个 agent.ctx 上再注册一次
   assert.doesNotThrow(() => registerHandianCommand(ctx, { paths: () => paths }))
-  assert.equal(live.size, 2, '应仍是 hd + handian 两个')
+  assert.equal(live.size, 1, '应只有 hd 一个（/handian 已移除）')
 })
 
 test('重注册后处理器是新一代（旧处理器被替换）', async () => {
@@ -55,5 +55,5 @@ test('注销函数被保存，供下一次重注册清理', () => {
   const { ctx } = makeStrictCtx()
   registerHandianCommand(ctx, { paths: () => paths })
   const saved = ctx[Symbol.for('handian.command.dispose')]
-  assert.ok(Array.isArray(saved) && saved.length >= 2, '应记下两个名字的注销函数')
+  assert.ok(Array.isArray(saved) && saved.length >= 1, '应记下注销函数')
 })
