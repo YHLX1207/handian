@@ -68,6 +68,21 @@ test('不动富文本标签', () => {
   assert.equal(mechanicalFix('', zh), null)
 })
 
+test('引擎 token 不被加空格：Base.Pills / trader:item:price / $1,000', () => {
+  assert.equal(mechanicalFix('', '示例: Base.Pills=40; Base.Pistol3=100.'), null)
+  assert.equal(mechanicalFix('', '格式: trader:item:price:qty, 用分号分隔.'), null)
+  assert.equal(mechanicalFix('', '共$1,000. 交易时按现金计算.'), null)
+})
+
+test('R20 等号两侧不留空格', () => {
+  assert.equal(mechanicalFix('', '0 = 不会上升'), '0=不会上升')
+})
+
+test('R05 全角破折号与波浪号收敛为半角', () => {
+  assert.equal(mechanicalFix('', '进入内部——靠近'), '进入内部 - 靠近')
+  assert.equal(mechanicalFix('', '范围～5'), '范围~5')
+})
+
 test('explainFix 能说清改了什么', () => {
   const why = explainFix('通过他的 T 菜单……', '通过他的T菜单…')
   assert.match(why, /R10/)
@@ -87,6 +102,7 @@ test('isTitleLike：句子式选项名为假', () => {
   assert.equal(isTitleLike('Incapacitation time in hours'), false)
   assert.equal(isTitleLike('Disable Vehicle Salvage'), false)
   assert.equal(isTitleLike('Enable aura aura'), false)
+  assert.equal(isTitleLike('Radio Traders (1/8): Basics'), false)
 })
 
 test('isTitleLike：空串为假', () => {

@@ -1287,6 +1287,7 @@ export function buildRoutes(rt: () => Runtime, ctx?: unknown): RouteSpec[] {
               dryRun: body?.dryRun !== false,
               useLlm: body?.useLlm === true,
               tokenBudget: Number(body?.tokenBudget ?? 200_000) || 200_000,
+              polish: body?.polish !== false,
               targetDir: dir,
             },
             body?.useLlm === true ? llmFromSettingsRoute(r) : null,
