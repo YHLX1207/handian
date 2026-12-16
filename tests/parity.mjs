@@ -81,7 +81,7 @@ function fingerprint() {
   }
   for (const d of KB_DIRS) add(path.join(KB, d))
   // 只统计阶段目录：_系统/、工作区/ 不属于项目数据，绝不能进指纹
-  for (const d of ['待汉化', '待审查', '待上传', '已上传']) add(path.join(PROJ, d))
+  for (const d of ['待处理', '待审查', '待上传', '已上传']) add(path.join(PROJ, d))
   return {
     hash: crypto.createHash('sha256').update(parts.join('\n')).digest('hex').slice(0, 16),
     files: parts.length,

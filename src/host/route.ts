@@ -1408,7 +1408,7 @@ export function buildRoutes(rt: () => Runtime, ctx?: unknown): RouteSpec[] {
               // 关键目录是否真的在（搬错位置时一眼看出）
               kbDirs: ['10_规范', '20_术语库', '30_语料', '40_模组档案', '50_知识']
                 .map((d) => ({ dir: d, exists: fs.existsSync(path.join(p.kbRoot, d)) })),
-              projectDirs: ['待汉化', '待审查', '待上传', '已上传']
+              projectDirs: ['待处理', '待汉化', '待审查', '待上传', '已上传']
                 .map((d) => ({ dir: d, exists: fs.existsSync(path.join(p.projectRoot, d)) })),
             }
           } catch (e) {

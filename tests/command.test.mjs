@@ -119,6 +119,12 @@ test('待校正：旧翻译回流，与待汉化同流程', () => {
   assert.equal(parseCommandInput('待校正', 'P').scope.kind, 'batch')
 })
 
+test('待处理：统一入口，新译/回流都按翻译处理', () => {
+  assert.equal(parseCommandInput('待处理/新译/a.json', 'P').scope.kind, 'translate')
+  assert.equal(parseCommandInput('待处理/回流/a.json', 'P').scope.kind, 'translate')
+  assert.equal(parseCommandInput('待处理', 'P').scope.kind, 'batch')
+})
+
 test('维护 → maintain', () => {
   const r = parseCommandInput('维护', 'P')
   assert.equal(r.kind, 'task')
@@ -257,6 +263,31 @@ test('handler：目录展开成任务队列并 steer 完整列表', async () => 
     const aAt = text.indexOf(path.join(dir, 'a.json'))
     const bAt = text.indexOf(path.join(dir, 'b.json'))
     assert.ok(aAt > 0 && bAt > aAt, '应按文件名排序')
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true })
+  }
+})
+
+test('handler：待处理展开为 新译 → 回流 的顺序队列', async () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'hd-pending-'))
+  fs.mkdirSync(path.join(base, '待处理', '新译'), { recursive: true })
+  fs.mkdirSync(path.join(base, '待处理', '回流'), { recursive: true })
+  fs.writeFileSync(path.join(base, '待处理', '新译', 'new.json'), '{}', 'utf8')
+  fs.writeFileSync(path.join(base, '待处理', '回流', 'old.json'), '{}', 'utf8')
+  try {
+    const { ctx, registered } = makeCtx()
+    registerHandianCommand(ctx, { paths: () => ({ kbRoot: 'K', projectRoot: base }) })
+    const steered = []
+    const r = await registered[0].handler({
+      agent: { steer: (m) => steered.push(m) },
+      rawInput: '待处理',
+    })
+    assert.equal(r.kind, 'success')
+    assert.match(r.text, /任务列表：2 个文件/)
+    const text = steered[0].content[0].text
+    const newAt = text.indexOf(path.join('待处理', '新译', 'new.json'))
+    const oldAt = text.indexOf(path.join('待处理', '回流', 'old.json'))
+    assert.ok(newAt > 0 && oldAt > newAt, '应先新译后回流')
   } finally {
     fs.rmSync(base, { recursive: true, force: true })
   }

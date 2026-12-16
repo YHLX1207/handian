@@ -31,9 +31,22 @@ import path from 'node:path'
 import type { Paths } from './paths.ts'
 import { projectRoot } from './paths.ts'
 
-/** 待汉化目录（模组 JSON 的源头）。 */
+/** 待处理输入车道。新译优先，旧路径只做兼容兜底。 */
+export function sourceDirs(p: Paths): string[] {
+  const root = projectRoot(p)
+  const dirs: string[] = []
+  const newDir = path.join(root, '待处理', '新译')
+  const oldDir = path.join(root, '待汉化')
+  dirs.push(fs.existsSync(newDir) ? newDir : oldDir)
+  const reflowDir = path.join(root, '待处理', '回流')
+  const oldReflow = path.join(root, '待校正')
+  dirs.push(fs.existsSync(reflowDir) ? reflowDir : oldReflow)
+  return dirs.filter((d) => fs.existsSync(d))
+}
+
+/** 主输入目录（新译）。 */
 export function sourceDir(p: Paths): string {
-  return path.join(projectRoot(p), '待汉化')
+  return sourceDirs(p)[0] ?? path.join(projectRoot(p), '待处理', '新译')
 }
 
 /** 叶子里的字段名（实测只有这两个）。 */
@@ -340,15 +353,17 @@ function scanVariants(file: string): SameEnDiffZh[] {
 
 /** 列出可扫描的待汉化。 */
 export function listSources(p: Paths): string[] {
-  const dir = sourceDir(p)
-  try {
-    return fs.readdirSync(dir)
-      .filter((f) => f.toLowerCase().endsWith('.json'))
-      .map((f) => path.join(dir, f))
-      .sort()
-  } catch {
-    return []
+  const out: string[] = []
+  for (const dir of sourceDirs(p)) {
+    try {
+      out.push(
+        ...fs.readdirSync(dir)
+          .filter((f) => f.toLowerCase().endsWith('.json'))
+          .map((f) => path.join(dir, f)),
+      )
+    } catch { /* 目录不存在就跳过 */ }
   }
+  return out.sort()
 }
 
 /**

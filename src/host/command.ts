@@ -45,12 +45,13 @@ export function helpText(): string {
     '汉典工作模式：/hd <路径> [说明]',
     '',
     '路径支持绝对路径、相对路径（相对项目根或会话 cwd）、~ 与引号：',
-    `  /${COMMAND_ALIAS} 待汉化/3830500541.json`,
-    `  /${COMMAND_ALIAS} 待校正/3830500541.json   （旧翻译回流，同待汉化流程）`,
-    `  /${COMMAND_ALIAS} "D:/项目/汉化/待汉化/3830500541.json"`,
+    `  /${COMMAND_ALIAS} 待处理/新译/3830500541.json`,
+    `  /${COMMAND_ALIAS} 待处理/回流/3830500541.json   （旧翻译回流）`,
+    `  /${COMMAND_ALIAS} "D:/项目/汉化/待处理/新译/3830500541.json"`,
     `  /${COMMAND_ALIAS} 待审查/2459400130.json 重点看直译腔`,
-    `  /${COMMAND_ALIAS} "待汉化/a.json" "待汉化/b.json" "待汉化/c.json"`,
+    `  /${COMMAND_ALIAS} "待处理/新译/a.json" "待处理/新译/b.json" "待处理/新译/c.json"`,
     '  （多个路径 → 按顺序建立任务列表，一次处理一个）',
+    `  /${COMMAND_ALIAS} 待处理`,
     `  /${COMMAND_ALIAS} 待审查`,
     `  /${COMMAND_ALIAS} 维护`,
     '',
@@ -173,6 +174,33 @@ export function buildWorkMessage(scope: WorkScope | undefined, text: string, p: 
  *
  * 支持绝对路径、相对路径（相对 projectRoot 或会话 cwd）、`~` 展开、引号。
  */
+function listJsonFiles(dir: string): string[] {
+  return fs.readdirSync(dir)
+    .filter((f) => f.toLowerCase().endsWith('.json'))
+    .sort()
+    .map((f) => path.join(dir, f))
+}
+
+/**
+ * 展开目录为文件列表。
+ *
+ * `待处理/` 是统一入口，内部按 `新译` → `回流` 的顺序展开；
+ * 其它目录（含旧路径兼容 junction）只读自己这一层。
+ */
+function expandDirectory(abs: string): string[] {
+  if (path.basename(abs) === '待处理') {
+    const out: string[] = []
+    for (const lane of ['新译', '回流']) {
+      const laneDir = path.join(abs, lane)
+      if (fs.existsSync(laneDir) && fs.statSync(laneDir).isDirectory()) {
+        out.push(...listJsonFiles(laneDir))
+      }
+    }
+    return out.length ? out : listJsonFiles(abs)
+  }
+  return listJsonFiles(abs)
+}
+
 export function resolveTarget(
   target: string,
   projectRoot: string,
@@ -298,10 +326,7 @@ export function registerHandianCommand(hostCtx: unknown, deps: CommandDeps): voi
                     let files: string[]
                     try {
                       files = fs.statSync(abs).isDirectory()
-                        ? fs.readdirSync(abs)
-                          .filter((f) => f.toLowerCase().endsWith('.json'))
-                          .sort()
-                          .map((f) => path.join(abs, f))
+                        ? expandDirectory(abs)
                         : [abs]
                     } catch {
                       return { kind: 'error', text: `无法读取路径：${abs}` }

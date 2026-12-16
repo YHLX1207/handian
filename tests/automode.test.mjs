@@ -31,10 +31,24 @@ const PROJECT = process.env.HD_PROJECT_ROOT || pointer.projectRoot || ''
 const KB = process.env.HD_KB_ROOT || pointer.kbRoot || path.join(os.homedir(), '.dsh', 'handian')
 const hasProject = Boolean(PROJECT) && fs.existsSync(PROJECT)
 
-test('runAuto 端到端（真实文件，不写盘）', { skip: !hasProject }, async () => {
+/** 找一个当前真实存在的输入文件（新译优先，兼容旧路径）。 */
+function findSource() {
+  for (const rel of ['待处理/新译', '待汉化']) {
+    const dir = path.join(PROJECT, rel)
+    try {
+      const name = fs.readdirSync(dir).find((f) => f.toLowerCase().endsWith('.json'))
+      if (name) return `${rel}/${name}`
+    } catch { /* 目录不存在 */ }
+  }
+  return ''
+}
+
+const source = hasProject ? findSource() : ''
+
+test('runAuto 端到端（真实文件，不写盘）', { skip: !source }, async () => {
   const p = resolvePaths({ projectRoot: PROJECT, kbRoot: KB })
   const r = await runAuto(p, {
-    file: '待汉化/3830500541.json',
+    file: source,
     dryRun: true,
     useLlm: false,
   }, null, { now: () => '2026-12-09T00:00:00.000Z' })
@@ -61,9 +75,9 @@ test('runAuto 端到端（真实文件，不写盘）', { skip: !hasProject }, a
   console.log('check', r.passport.checkOk, r.passport.checkDetail)
 })
 
-test('buildTm 能从项目里读到既有译文', { skip: !hasProject }, () => {
+test('buildTm 能从项目里读到既有译文', { skip: !source }, () => {
   const p = resolvePaths({ projectRoot: PROJECT, kbRoot: KB })
-  const tm = buildTm(p, path.join(PROJECT, '待汉化/3830500541.json'))
+  const tm = buildTm(p, path.join(PROJECT, source))
   assert.ok(tm.size > 1000, `TM 太小：${tm.size}`)
   assert.ok(tm.has('Heater') || tm.size > 5000)
   console.log('TM 条目数', tm.size)
@@ -72,7 +86,7 @@ test('buildTm 能从项目里读到既有译文', { skip: !hasProject }, () => {
 test('文件不存在时报 NOT_FOUND', { skip: !hasProject }, async () => {
   const p = resolvePaths({ projectRoot: PROJECT, kbRoot: KB })
   await assert.rejects(
-    () => runAuto(p, { file: '待汉化/不存在的文件.json' }, null, {}),
+    () => runAuto(p, { file: '待处理/新译/不存在的文件.json' }, null, {}),
     /文件不存在/,
   )
 })

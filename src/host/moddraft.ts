@@ -31,7 +31,8 @@ import { createProposal } from './review.ts'
 import { read as readSettings } from './settings.ts'
 import { callModel } from './distill.ts'
 import { recordCall } from './llm.ts'
-import { sourceDir, listSources, FIELD_EN, FIELD_ZH } from './modscan.ts'
+import { sourceDir, sourceDirs, listSources, FIELD_EN, FIELD_ZH } from './modscan.ts'
+import { projectRoot } from './paths.ts'
 
 export class ModDraftError extends Error {
   code: string
@@ -273,9 +274,19 @@ function findExistingDraft(db: Db, title: string): string | null {
  * `待审查/` 里（已译成果），于是来源标注指向一个不存在的路径。
  */
 function relOfSource(p: Paths, abs: string): string {
-  const root = path.dirname(sourceDir(p))
+  const root = projectRoot(p)
   const rel = path.relative(root, abs).replace(/\\/g, '/')
   return rel && !rel.startsWith('..') ? rel : abs.replace(/\\/g, '/')
+}
+
+/** 相对文件名在两条输入车道里查找；找不到时回退到主车道。 */
+function resolveSource(p: Paths, file: string): string {
+  if (path.isAbsolute(file)) return file
+  for (const dir of sourceDirs(p)) {
+    const full = path.join(dir, file)
+    if (fs.existsSync(full)) return full
+  }
+  return path.join(sourceDir(p), file)
 }
 
 export async function draftProfile(
@@ -285,7 +296,7 @@ export async function draftProfile(
   opts: { dryRun?: boolean; actor?: string; perDomain?: number; force?: boolean } = {},
 ): Promise<DraftResult> {
   const s = readSettings(db)
-  const full = path.isAbsolute(file) ? file : path.join(sourceDir(p), file)
+  const full = resolveSource(p, file)
   if (!fs.existsSync(full)) {
     throw new ModDraftError('FILE_NOT_FOUND', `没有这个待汉化：${path.basename(full)}`)
   }
@@ -583,7 +594,7 @@ export async function reviewUpgrade(
   opts: { dryRun?: boolean; actor?: string; max?: number } = {},
 ): Promise<Record<string, unknown>> {
   const s = readSettings(db)
-  const resolve = (f: string): string => (path.isAbsolute(f) ? f : path.join(sourceDir(p), f))
+  const resolve = (f: string): string => resolveSource(p, f)
   const of = resolve(oldFile)
   const nf = resolve(newFile)
   for (const f of [of, nf]) {
