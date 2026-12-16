@@ -1,19 +1,19 @@
 {
- "at": "2026-12-08T17:23:55.719Z",
- "fingerprint": "2ba660af276bdb5c",
- "files": 583,
+ "at": "2026-12-16T10:36:26.735Z",
+ "fingerprint": "0ff1fee1b3e5c320",
+ "files": 595,
  "note": "TS 版对照基线。值变了先看指纹：指纹不变=代码漂了；指纹变了=数据变了。",
  "rows": {
   "知识篇数": {
-   "value": "131",
+   "value": "130",
    "note": ""
   },
   "类型分布": {
-   "value": "convention=31,decision=9,issue=11,memory=14,profile=66",
+   "value": "convention=30,decision=9,issue=11,memory=14,profile=66",
    "note": ""
   },
   "检索「装填 打包」": {
-   "value": "4",
+   "value": "3",
    "note": ""
   },
   "检索「枪械 空格」": {
@@ -45,7 +45,7 @@
    "note": ""
   },
   "R19 条目总数": {
-   "value": "57729",
+   "value": "57769",
    "note": ""
   },
   "回流候选数": {

@@ -56,7 +56,7 @@ const PROJ = _proot(_P)
 //   · 知识正文（.md）—— 影响「知识篇数 / 类型分布 / 检索」
 //   · 术语库与语料    —— 影响「look / learn」
 //   · 模组档案        —— 影响「prep」
-//   · 汉化成果        —— 影响「R19 / learn / prep」
+//   · 待审查/待上传/已上传 —— 影响「R19 / learn / prep」
 //
 // **不含** `.hd/`（派生，可从上面全部重建，纳入反而会让指纹乱跳）。
 
@@ -80,7 +80,8 @@ function fingerprint() {
     }
   }
   for (const d of KB_DIRS) add(path.join(KB, d))
-  add(path.join(PROJ))
+  // 只统计阶段目录：_系统/、工作区/ 不属于项目数据，绝不能进指纹
+  for (const d of ['待汉化', '待审查', '待上传', '已上传']) add(path.join(PROJ, d))
   return {
     hash: crypto.createHash('sha256').update(parts.join('\n')).digest('hex').slice(0, 16),
     files: parts.length,
