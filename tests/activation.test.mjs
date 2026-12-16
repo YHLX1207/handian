@@ -35,7 +35,7 @@ test('无参数的 /handian → 启用', () => {
 })
 
 test('/handian <文件> → 启用', () => {
-  assert.equal(foldActivation([run('handian', ' 原始文件/a.json 请润色')]), true)
+  assert.equal(foldActivation([run('handian', ' 待汉化/a.json 请润色')]), true)
 })
 
 test('/handian off → 关闭', () => {
@@ -59,7 +59,7 @@ test('别名 /hd 同样生效', () => {
 })
 
 test('「快速」子命令**不改变**激活状态（零 token 快路不该点亮工具）', () => {
-  assert.equal(foldActivation([run('hd', '快速 原始文件/a.json')]), false)
+  assert.equal(foldActivation([run('hd', '快速 待汉化/a.json')]), false)
   assert.equal(foldActivation([run('hd', ''), run('hd', '快速 a.json')]), true,
     '已唤醒时跑快速不应把状态关掉')
 })

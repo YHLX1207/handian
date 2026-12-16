@@ -98,7 +98,7 @@ test('isTitleLike：空串为假', () => {
 
 test('TM 阶段优先级：已上传最可信', () => {
   assert.equal(TM_STAGE_PRIORITY[0], '已上传')
-  assert.equal(TM_STAGE_PRIORITY[TM_STAGE_PRIORITY.length - 1], '待校对')
+  assert.equal(TM_STAGE_PRIORITY[TM_STAGE_PRIORITY.length - 1], '待审查')
 })
 
 // ── findCheckScript ────────────────────────────────────────
@@ -117,8 +117,8 @@ function makeFixture() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hd-auto-'))
   const proj = path.join(root, 'proj')
   const kb = path.join(root, 'kb')
-  fs.mkdirSync(path.join(proj, '原始文件'), { recursive: true })
-  fs.mkdirSync(path.join(proj, '汉化成果', '待校对'), { recursive: true })
+  fs.mkdirSync(path.join(proj, '待汉化'), { recursive: true })
+  fs.mkdirSync(path.join(proj, '汉化成果', '待审查'), { recursive: true })
   fs.mkdirSync(path.join(proj, '汉化成果', '已上传'), { recursive: true })
   fs.mkdirSync(path.join(kb, '99_体检'), { recursive: true })
   return { root, proj, kb }
@@ -130,7 +130,7 @@ test('端到端：空译被 TM 填充（TM 来自更高阶段）', async () => {
   const target = {
     M: { G: { K1: { OriginalText: 'Heater', 'Translated_zh-CN': '' } } },
   }
-  fs.writeFileSync(path.join(proj, '原始文件', 'a.json'), JSON.stringify(target), 'utf8')
+  fs.writeFileSync(path.join(proj, '待汉化', 'a.json'), JSON.stringify(target), 'utf8')
   // 已上传里有这条的译法
   const good = {
     M: { G: { K1: { OriginalText: 'Heater', 'Translated_zh-CN': '加热器' } } },
@@ -138,7 +138,7 @@ test('端到端：空译被 TM 填充（TM 来自更高阶段）', async () => {
   fs.writeFileSync(path.join(proj, '汉化成果', '已上传', 'b.json'), JSON.stringify(good), 'utf8')
 
   const p = { kbRoot: kb, projectRoot: proj }
-  const r = await runAuto(p, { file: '原始文件/a.json', dryRun: true, useLlm: false }, null, { skipCheck: true })
+  const r = await runAuto(p, { file: '待汉化/a.json', dryRun: true, useLlm: false }, null, { skipCheck: true })
   assert.equal(r.passport.entries, 1)
   assert.equal(r.passport.filled, 1)
   const u = r.passport.units[0]
@@ -151,14 +151,14 @@ test('端到端：TM 不覆盖已译条目', async () => {
   const target = {
     M: { G: { K1: { OriginalText: 'Heater', 'Translated_zh-CN': '暖心器' } } },
   }
-  fs.writeFileSync(path.join(proj, '原始文件', 'a.json'), JSON.stringify(target), 'utf8')
+  fs.writeFileSync(path.join(proj, '待汉化', 'a.json'), JSON.stringify(target), 'utf8')
   const good = {
     M: { G: { K1: { OriginalText: 'Heater', 'Translated_zh-CN': '加热器' } } },
   }
   fs.writeFileSync(path.join(proj, '汉化成果', '已上传', 'b.json'), JSON.stringify(good), 'utf8')
 
   const p = { kbRoot: kb, projectRoot: proj }
-  const r = await runAuto(p, { file: '原始文件/a.json', dryRun: true, useLlm: false }, null, { skipCheck: true })
+  const r = await runAuto(p, { file: '待汉化/a.json', dryRun: true, useLlm: false }, null, { skipCheck: true })
   const u = r.passport.units[0]
   assert.equal(u.zh, '暖心器', '已译条目不该被 TM 覆盖')
   assert.equal(u.disposition, 'kept')
@@ -169,10 +169,10 @@ test('端到端：机械格式被自动修正', async () => {
   const target = {
     M: { G: { K1: { OriginalText: 'x', 'Translated_zh-CN': '基地（主楼）' } } },
   }
-  fs.writeFileSync(path.join(proj, '原始文件', 'a.json'), JSON.stringify(target), 'utf8')
+  fs.writeFileSync(path.join(proj, '待汉化', 'a.json'), JSON.stringify(target), 'utf8')
 
   const p = { kbRoot: kb, projectRoot: proj }
-  const r = await runAuto(p, { file: '原始文件/a.json', dryRun: true, useLlm: false }, null, { skipCheck: true })
+  const r = await runAuto(p, { file: '待汉化/a.json', dryRun: true, useLlm: false }, null, { skipCheck: true })
   const u = r.passport.units[0]
   assert.equal(u.zh, '基地 (主楼)')
   assert.equal(u.disposition, 'fixed')
@@ -183,10 +183,10 @@ test('端到端：模组标题自动补英文原名', async () => {
   const target = {
     M: { Sandbox: { Sandbox_Theodore: { OriginalText: 'Theodore', 'Translated_zh-CN': '西奥多' } } },
   }
-  fs.writeFileSync(path.join(proj, '原始文件', 'a.json'), JSON.stringify(target), 'utf8')
+  fs.writeFileSync(path.join(proj, '待汉化', 'a.json'), JSON.stringify(target), 'utf8')
 
   const p = { kbRoot: kb, projectRoot: proj }
-  const r = await runAuto(p, { file: '原始文件/a.json', dryRun: true, useLlm: false }, null, { skipCheck: true })
+  const r = await runAuto(p, { file: '待汉化/a.json', dryRun: true, useLlm: false }, null, { skipCheck: true })
   const u = r.passport.units[0]
   assert.equal(u.zh, '西奥多 (Theodore)')
 })
@@ -196,10 +196,10 @@ test('端到端：标题已带括号（副标题）不自动改', async () => {
   const target = {
     M: { Sandbox: { Sandbox_FieldSurgery: { OriginalText: 'Field Surgery', 'Translated_zh-CN': '唯一解药+ (战地外科)' } } },
   }
-  fs.writeFileSync(path.join(proj, '原始文件', 'a.json'), JSON.stringify(target), 'utf8')
+  fs.writeFileSync(path.join(proj, '待汉化', 'a.json'), JSON.stringify(target), 'utf8')
 
   const p = { kbRoot: kb, projectRoot: proj }
-  const r = await runAuto(p, { file: '原始文件/a.json', dryRun: true, useLlm: false }, null, { skipCheck: true })
+  const r = await runAuto(p, { file: '待汉化/a.json', dryRun: true, useLlm: false }, null, { skipCheck: true })
   const u = r.passport.units[0]
   assert.equal(u.zh, '唯一解药+ (战地外科)', '带括号的标题涉及判断，不该动')
 })
@@ -209,12 +209,12 @@ test('端到端：dryRun 不写盘', async () => {
   const target = {
     M: { G: { K1: { OriginalText: 'Heater', 'Translated_zh-CN': '' } } },
   }
-  fs.writeFileSync(path.join(proj, '原始文件', 'a.json'), JSON.stringify(target), 'utf8')
+  fs.writeFileSync(path.join(proj, '待汉化', 'a.json'), JSON.stringify(target), 'utf8')
   const p = { kbRoot: kb, projectRoot: proj }
-  const r = await runAuto(p, { file: '原始文件/a.json', dryRun: true, useLlm: false }, null, { skipCheck: true })
+  const r = await runAuto(p, { file: '待汉化/a.json', dryRun: true, useLlm: false }, null, { skipCheck: true })
   assert.equal(r.passport.written, false)
   assert.equal(r.output, null)
-  assert.equal(fs.existsSync(path.join(proj, '汉化成果', '待校对', 'a.json')), false)
+  assert.equal(fs.existsSync(path.join(proj, '汉化成果', '待审查', 'a.json')), false)
 })
 
 test('端到端：checkOk 为 false 时拒绝写盘', async () => {
@@ -222,22 +222,22 @@ test('端到端：checkOk 为 false 时拒绝写盘', async () => {
   const target = {
     M: { G: { K1: { OriginalText: 'Heater', 'Translated_zh-CN': '' } } },
   }
-  fs.writeFileSync(path.join(proj, '原始文件', 'a.json'), JSON.stringify(target), 'utf8')
+  fs.writeFileSync(path.join(proj, '待汉化', 'a.json'), JSON.stringify(target), 'utf8')
   const p = { kbRoot: kb, projectRoot: proj }
   // skipCheck 会给 checkOk=true；这里用 dryRun=false + skipCheck 才能写
-  const r = await runAuto(p, { file: '原始文件/a.json', dryRun: false, useLlm: false }, null, { skipCheck: true })
+  const r = await runAuto(p, { file: '待汉化/a.json', dryRun: false, useLlm: false }, null, { skipCheck: true })
   assert.equal(r.passport.written, true)
-  assert.ok(fs.existsSync(path.join(proj, '汉化成果', '待校对', 'a.json')))
+  assert.ok(fs.existsSync(path.join(proj, '汉化成果', '待审查', 'a.json')))
 })
 
 test('护照渲染含安全边界', async () => {
   const { proj, kb } = makeFixture()
   const target = { M: { G: { K1: { OriginalText: 'a', 'Translated_zh-CN': '甲' } } } }
-  fs.writeFileSync(path.join(proj, '原始文件', 'a.json'), JSON.stringify(target), 'utf8')
+  fs.writeFileSync(path.join(proj, '待汉化', 'a.json'), JSON.stringify(target), 'utf8')
   const p = { kbRoot: kb, projectRoot: proj }
-  const r = await runAuto(p, { file: '原始文件/a.json', dryRun: true, useLlm: false }, null, { skipCheck: true })
+  const r = await runAuto(p, { file: '待汉化/a.json', dryRun: true, useLlm: false }, null, { skipCheck: true })
   const txt = renderPassport(r.passport)
   assert.match(txt, /安全边界/)
-  assert.match(txt, /只写 待校对/)
+  assert.match(txt, /只写 待审查/)
   assert.match(txt, /模型只产数据/)
 })

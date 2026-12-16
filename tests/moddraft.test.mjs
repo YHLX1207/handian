@@ -29,7 +29,7 @@ function fresh() {
   for (const d of ['10_规范', '20_术语库', '30_语料', '40_模组档案', '50_知识', '90_工具']) {
     fs.mkdirSync(path.join(kb, d), { recursive: true })
   }
-  fs.mkdirSync(path.join(root, '原始文件'), { recursive: true })
+  fs.mkdirSync(path.join(root, '待汉化'), { recursive: true })
   const paths = P.resolvePaths({ kbRoot: kb })
   P.ensureDirs(paths)
   return { root, kb, paths, cleanup: () => { dbMod.closeDb(); fs.rmSync(root, { recursive: true, force: true }) } }
@@ -37,8 +37,8 @@ function fresh() {
 
 const leaf = (en, zh) => ({ OriginalText: en, 'Translated_zh-CN': zh })
 function writeMod(ctx, file, data) {
-  fs.writeFileSync(path.join(ctx.root, '原始文件', file), JSON.stringify(data), 'utf8')
-  return path.join(ctx.root, '原始文件', file)
+  fs.writeFileSync(path.join(ctx.root, '待汉化', file), JSON.stringify(data), 'utf8')
+  return path.join(ctx.root, '待汉化', file)
 }
 
 // ── 抽样 ───────────────────────────────────────────────────────────
@@ -89,7 +89,7 @@ test('抽样：跳过没有英文原文的条目', () => {
 test('抽样：坏文件抛 ModDraftError（带 code）', () => {
   const c = fresh()
   try {
-    const bad = path.join(c.root, '原始文件', 'bad.json')
+    const bad = path.join(c.root, '待汉化', 'bad.json')
     fs.writeFileSync(bad, '{ 不是 JSON', 'utf8')
     assert.throws(() => D.samplesOf(bad), (e) => e.code === 'BAD_JSON')
   } finally { c.cleanup() }
@@ -191,8 +191,8 @@ test('版本对比：同名 key 英文变了 → 进 changed（带旧译文）',
     writeMod(c, 'old.json', { M: { UI: { k1: leaf('Battery', '电瓶'), k2: leaf('Same', '同') } } })
     writeMod(c, 'new.json', { M: { UI: { k1: leaf('Hand Battery', '电瓶'), k2: leaf('Same', '同') } } })
     const d = D.diffVersions(
-      path.join(c.root, '原始文件', 'old.json'),
-      path.join(c.root, '原始文件', 'new.json'),
+      path.join(c.root, '待汉化', 'old.json'),
+      path.join(c.root, '待汉化', 'new.json'),
     )
     assert.equal(d.changed.length, 1, '只有 k1 的英文变了')
     assert.equal(d.changed[0].key, 'k1')
@@ -209,8 +209,8 @@ test('版本对比：新增与删除分别列出', () => {
     writeMod(c, 'o.json', { M: { UI: { keep: leaf('K', 'k'), gone: leaf('G', 'g') } } })
     writeMod(c, 'n.json', { M: { UI: { keep: leaf('K', 'k'), fresh: leaf('F', 'f') } } })
     const d = D.diffVersions(
-      path.join(c.root, '原始文件', 'o.json'),
-      path.join(c.root, '原始文件', 'n.json'),
+      path.join(c.root, '待汉化', 'o.json'),
+      path.join(c.root, '待汉化', 'n.json'),
     )
     assert.deepEqual(d.added, ['fresh'])
     assert.deepEqual(d.removed, ['gone'])
@@ -295,7 +295,7 @@ test('起草：文件不存在时报错', async () => {
     const db = dbMod.openDb(c.paths.dbPath)
     await assert.rejects(
       () => D.draftProfile(db, c.paths, '不存在.json', { dryRun: true }),
-      /没有这个原始文件/,
+      /没有这个待汉化/,
     )
   } finally { c.cleanup() }
 })

@@ -34,7 +34,7 @@ const hasProject = Boolean(PROJECT) && fs.existsSync(PROJECT)
 test('runAuto 端到端（真实文件，不写盘）', { skip: !hasProject }, async () => {
   const p = resolvePaths({ projectRoot: PROJECT, kbRoot: KB })
   const r = await runAuto(p, {
-    file: '原始文件/3830500541.json',
+    file: '待汉化/3830500541.json',
     dryRun: true,
     useLlm: false,
   }, null, { now: () => '2026-12-09T00:00:00.000Z' })
@@ -63,7 +63,7 @@ test('runAuto 端到端（真实文件，不写盘）', { skip: !hasProject }, a
 
 test('buildTm 能从项目里读到既有译文', { skip: !hasProject }, () => {
   const p = resolvePaths({ projectRoot: PROJECT, kbRoot: KB })
-  const tm = buildTm(p, path.join(PROJECT, '原始文件/3830500541.json'))
+  const tm = buildTm(p, path.join(PROJECT, '待汉化/3830500541.json'))
   assert.ok(tm.size > 1000, `TM 太小：${tm.size}`)
   assert.ok(tm.has('Heater') || tm.size > 5000)
   console.log('TM 条目数', tm.size)
@@ -72,7 +72,7 @@ test('buildTm 能从项目里读到既有译文', { skip: !hasProject }, () => {
 test('文件不存在时报 NOT_FOUND', { skip: !hasProject }, async () => {
   const p = resolvePaths({ projectRoot: PROJECT, kbRoot: KB })
   await assert.rejects(
-    () => runAuto(p, { file: '原始文件/不存在的文件.json' }, null, {}),
+    () => runAuto(p, { file: '待汉化/不存在的文件.json' }, null, {}),
     /文件不存在/,
   )
 })

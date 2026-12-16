@@ -52,7 +52,7 @@ function tempConfig() {
   const proj = path.join(root, 'proj')
   fs.mkdirSync(path.join(kb, '99_体检'), { recursive: true })
   fs.mkdirSync(path.join(proj, '汉化成果'), { recursive: true })
-  fs.mkdirSync(path.join(proj, '原始文件'), { recursive: true })
+  fs.mkdirSync(path.join(proj, '待汉化'), { recursive: true })
   return { kbRoot: kb, projectRoot: proj }
 }
 

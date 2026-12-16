@@ -20,7 +20,7 @@ const M = await imp('modscan.js')
 const R = await imp('rules.js')
 
 /**
- * 造一个假的工程根：知识库 + 原始文件 + check.py。
+ * 造一个假的工程根：知识库 + 待汉化 + check.py。
  *
  * `modscan` 与 `rules` 都从「项目根」推路径，所以必须造出那一层结构。
  */
@@ -30,7 +30,7 @@ function fresh() {
   for (const d of ['10_规范', '20_术语库', '30_语料', '40_模组档案', '50_知识', '90_工具']) {
     fs.mkdirSync(path.join(kb, d), { recursive: true })
   }
-  fs.mkdirSync(path.join(root, '原始文件'), { recursive: true })
+  fs.mkdirSync(path.join(root, '待汉化'), { recursive: true })
   const paths = P.resolvePaths({ kbRoot: kb })
   P.ensureDirs(paths)
   return { root, kb, paths, cleanup: () => fs.rmSync(root, { recursive: true, force: true }) }
@@ -38,7 +38,7 @@ function fresh() {
 
 /** 写一个模组 JSON（4 层结构）。 */
 function writeMod(ctx, file, data) {
-  fs.writeFileSync(path.join(ctx.root, '原始文件', file), JSON.stringify(data, null, 1), 'utf8')
+  fs.writeFileSync(path.join(ctx.root, '待汉化', file), JSON.stringify(data, null, 1), 'utf8')
 }
 
 const leaf = (en, zh) => ({ OriginalText: en, 'Translated_zh-CN': zh })
@@ -54,7 +54,7 @@ test('modscan：解析 4 层结构与双语叶子', () => {
         UI: { 'UI_x': leaf('Off', '关') },
       },
     })
-    const r = M.scanFile(path.join(c.root, '原始文件', 'a.json'))
+    const r = M.scanFile(path.join(c.root, '待汉化', 'a.json'))
     assert.equal(r.errors.length, 0)
     assert.equal(r.totals.mods, 1)
     assert.equal(r.totals.entries, 2)
@@ -79,7 +79,7 @@ test('modscan：能算未译条数（译文为空）', () => {
         },
       },
     })
-    const r = M.scanFile(path.join(c.root, '原始文件', 'b.json'))
+    const r = M.scanFile(path.join(c.root, '待汉化', 'b.json'))
     assert.equal(r.totals.translated, 1)
     assert.equal(r.totals.missing, 2, '空串与纯空白都算未译')
   } finally { c.cleanup() }
@@ -94,7 +94,7 @@ test('modscan：域大小写归一（Recipes 与 recipes 算同一域但显示�
         recipes: { b: leaf('Bake', '烘焙') },
       },
     })
-    const r = M.scanFile(path.join(c.root, '原始文件', 'c.json'))
+    const r = M.scanFile(path.join(c.root, '待汉化', 'c.json'))
     assert.equal(r.totals.domains, 1, '归一后只算一个域')
     assert.equal(r.mods[0].domains.length, 2, '但两个域各自列出（保留原样）')
   } finally { c.cleanup() }
@@ -108,7 +108,7 @@ test('modscan：一个文件里有多个模组（实测 2851584592.json 有 235 
       ModB: { UI: { b: leaf('Beta', '乙') } },
       ModC: { ItemName: { c: leaf('Gamma', '丙') } },
     })
-    const r = M.scanFile(path.join(c.root, '原始文件', 'd.json'))
+    const r = M.scanFile(path.join(c.root, '待汉化', 'd.json'))
     assert.equal(r.totals.mods, 3)
     assert.equal(r.totals.entries, 3)
   } finally { c.cleanup() }
@@ -123,7 +123,7 @@ test('modscan：**同英文不同译文**能被检出（语境分化）', () => 
         ContextMenu: { m: leaf('Off', '关闭') },
       },
     })
-    const r = M.scanFile(path.join(c.root, '原始文件', 'e.json'))
+    const r = M.scanFile(path.join(c.root, '待汉化', 'e.json'))
     const v = r.sameEnDiffZh.find((x) => x.en === 'Off')
     assert.ok(v, '**应检出 Off 有两种译法**')
     assert.equal(v.variants.length, 2)
@@ -143,7 +143,7 @@ test('modscan：单一译法不算分化（不制造噪声）', () => {
     writeMod(c, 'f.json', {
       M: { UI: { a: leaf('Battery', '电池') }, ItemName: { b: leaf('Battery', '电池') } },
     })
-    const r = M.scanFile(path.join(c.root, '原始文件', 'f.json'))
+    const r = M.scanFile(path.join(c.root, '待汉化', 'f.json'))
     assert.equal(r.sameEnDiffZh.length, 0, '同译法不该报分化')
   } finally { c.cleanup() }
 })
@@ -154,7 +154,7 @@ test('modscan：未译的条目不参与分化判断', () => {
     writeMod(c, 'g.json', {
       M: { UI: { a: leaf('Off', '关') }, ItemName: { b: leaf('Off', '') } },
     })
-    const r = M.scanFile(path.join(c.root, '原始文件', 'g.json'))
+    const r = M.scanFile(path.join(c.root, '待汉化', 'g.json'))
     assert.equal(r.sameEnDiffZh.length, 0, '空译文不算一种「译法」')
   } finally { c.cleanup() }
 })
@@ -168,7 +168,7 @@ test('modscan：跨域撞词能列出（带域清单）', () => {
         ItemName: { b: leaf('Battery box', '电池盒') },
       },
     })
-    const r = M.scanFile(path.join(c.root, '原始文件', 'h.json'))
+    const r = M.scanFile(path.join(c.root, '待汉化', 'h.json'))
     const w = r.crossDomain.find((x) => x.en === 'battery')
     assert.ok(w, 'battery 出现在两个域，应被列出')
     assert.deepEqual(w.domains.sort(), ['itemname', 'ui'])
@@ -181,7 +181,7 @@ test('modscan：虚词不进高频（the/and/you 之类）', () => {
     writeMod(c, 'i.json', {
       M: { UI: { a: leaf('the battery and you', '电池和你') } },
     })
-    const r = M.scanFile(path.join(c.root, '原始文件', 'i.json'))
+    const r = M.scanFile(path.join(c.root, '待汉化', 'i.json'))
     const freq = r.mods[0].domains[0].frequent.map((x) => x.en)
     assert.ok(freq.includes('battery'), '实词应在')
     assert.ok(!freq.includes('the'), '虚词应被排除')
@@ -194,7 +194,7 @@ test('modscan：坏文件不炸（结构不对的层级跳过并记录）', () =
   try {
     // 模组值是字符串 → 应跳过并报错
     writeMod(c, 'j.json', { GoodMod: { UI: { a: leaf('Ok', '好') } }, BadMod: 'not an object' })
-    const r = M.scanFile(path.join(c.root, '原始文件', 'j.json'))
+    const r = M.scanFile(path.join(c.root, '待汉化', 'j.json'))
     assert.equal(r.totals.mods, 1, '好的模组仍被统计')
     assert.ok(r.errors.some((e) => e.includes('BadMod')), '坏模组应记进 errors')
   } finally { c.cleanup() }
@@ -203,9 +203,9 @@ test('modscan：坏文件不炸（结构不对的层级跳过并记录）', () =
 test('modscan：JSON 语法错也不抛（返回空结果 + 错误说明）', () => {
   const c = fresh()
   try {
-    fs.writeFileSync(path.join(c.root, '原始文件', 'k.json'), '{ 这不是 JSON', 'utf8')
+    fs.writeFileSync(path.join(c.root, '待汉化', 'k.json'), '{ 这不是 JSON', 'utf8')
     let r
-    assert.doesNotThrow(() => { r = M.scanFile(path.join(c.root, '原始文件', 'k.json')) })
+    assert.doesNotThrow(() => { r = M.scanFile(path.join(c.root, '待汉化', 'k.json')) })
     assert.equal(r.totals.entries, 0)
     assert.ok(r.errors[0].includes('JSON 解析失败'))
   } finally { c.cleanup() }
@@ -228,7 +228,7 @@ test('modscan：scanAll 合并多文件（含跨文件的分化）', () => {
 test('modscan：listSources 只收 .json', () => {
   const c = fresh()
   try {
-    fs.writeFileSync(path.join(c.root, '原始文件', 'note.txt'), 'x', 'utf8')
+    fs.writeFileSync(path.join(c.root, '待汉化', 'note.txt'), 'x', 'utf8')
     writeMod(c, 'real.json', { M: { UI: {} } })
     const list = M.listSources(c.paths)
     assert.equal(list.length, 1)
@@ -239,7 +239,7 @@ test('modscan：listSources 只收 .json', () => {
 test('modscan：真机全库能在 5 秒内跑完', () => {
   const p = P.resolvePaths({})
   if (!fs.existsSync(M.sourceDir(p))) return   // 换机器时跳过
-  // ⚠️ 不要断言「上千条目」——`原始文件/` 是**会变的工作目录**：
+  // ⚠️ 不要断言「上千条目」——`待汉化/` 是**会变的工作目录**：
   // 用户随时会清掉处理完的模组、只留一两个在手的。2026-12-09 实测就只剩
   // 1 个文件 40 条，于是这条断言失败，但代码完全正常。
   // 改成「有文件就必须扫得动、且结构无解析错误」，这才是真正要守的东西。

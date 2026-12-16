@@ -28,7 +28,7 @@ test('帮助文本指向 /hd 并给出示例', () => {
 })
 
 test('cleanPath 去掉引号与空白', () => {
-  assert.equal(cleanPath('"原始文件/a.json"'), '原始文件/a.json')
+  assert.equal(cleanPath('"待汉化/a.json"'), '待汉化/a.json')
   assert.equal(cleanPath("'x.json'"), 'x.json')
   assert.equal(cleanPath('  x.json  '), 'x.json')
 })
@@ -48,14 +48,14 @@ test('off / status / help 三个控制词', () => {
 
 test('路径 → task + 范围', () => {
   const base = path.resolve('P')
-  const r = parseCommandInput('原始文件/3830500541.json', base)
+  const r = parseCommandInput('待汉化/3830500541.json', base)
   assert.equal(r.kind, 'task')
-  assert.equal(r.scope.target, path.join(base, '原始文件/3830500541.json'))
+  assert.equal(r.scope.target, path.join(base, '待汉化/3830500541.json'))
   assert.equal(r.scope.kind, 'translate')
 })
 
 test('绝对路径也接受', () => {
-  const abs = path.resolve('/tmp/xx/原始文件/a.json')
+  const abs = path.resolve('/tmp/xx/待汉化/a.json')
   const r = parseCommandInput(abs, 'P')
   assert.equal(r.kind, 'task')
   assert.equal(r.scope.target, abs)
@@ -63,7 +63,7 @@ test('绝对路径也接受', () => {
 })
 
 test('带引号的绝对路径（含空格）也能解析', () => {
-  const abs = path.resolve('/tmp/My Project/原始文件/a b.json')
+  const abs = path.resolve('/tmp/My Project/待汉化/a b.json')
   const r = parseCommandInput(`"${abs}" 看术语`, 'P')
   assert.equal(r.kind, 'task')
   assert.equal(r.scope.target, abs)
@@ -91,8 +91,8 @@ test('相对路径优先相对 projectRoot；找不到再试 cwd', () => {
 test('带空格的未加引号路径：按存在的路径切分', () => {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'hd-space-'))
   const dir = path.join(base, 'My Project')
-  fs.mkdirSync(path.join(dir, '原始文件'), { recursive: true })
-  const file = path.join(dir, '原始文件', 'a b.json')
+  fs.mkdirSync(path.join(dir, '待汉化'), { recursive: true })
+  const file = path.join(dir, '待汉化', 'a b.json')
   fs.writeFileSync(file, '{}', 'utf8')
   try {
     const r = parseCommandInput(`${file} 重点看术语`, base)
@@ -105,7 +105,7 @@ test('带空格的未加引号路径：按存在的路径切分', () => {
 })
 
 test('路径带说明：说明原样保留', () => {
-  const r = parseCommandInput('原始文件/a.json 重点看术语', 'P')
+  const r = parseCommandInput('待汉化/a.json 重点看术语', 'P')
   assert.equal(r.scope.note, '重点看术语')
 })
 
@@ -128,16 +128,16 @@ test('自然语言（不是路径）→ task，无范围', () => {
 })
 
 test('task 不做参数解析（不把 --xxx 当开关）', () => {
-  const r = parseCommandInput('原始文件/a.json --重点看直译腔', 'P')
+  const r = parseCommandInput('待汉化/a.json --重点看直译腔', 'P')
   assert.equal(r.kind, 'task')
   assert.equal(r.scope.note, '--重点看直译腔')
 })
 
 test('快速模式：解析文件与写入', () => {
-  assert.deepEqual(parseCommandInput('快速 原始文件/a.json'), {
-    kind: 'quick', file: '原始文件/a.json', useLlm: false, write: false,
+  assert.deepEqual(parseCommandInput('快速 待汉化/a.json'), {
+    kind: 'quick', file: '待汉化/a.json', useLlm: false, write: false,
   })
-  const w = parseCommandInput('快速 原始文件/a.json 写入')
+  const w = parseCommandInput('快速 待汉化/a.json 写入')
   assert.equal(w.kind, 'quick')
   assert.equal(w.write, true)
 })
@@ -166,12 +166,12 @@ test('buildUserMessage 形状符合 createUserMessage', () => {
 test('工作消息含范围、活种与关键约束', () => {
   const p = { kbRoot: 'K', projectRoot: 'P' }
   const t = buildWorkMessage(
-    { target: 'P/原始文件/a.json', kind: 'translate' }, '', p)
+    { target: 'P/待汉化/a.json', kind: 'translate' }, '', p)
   assert.match(t, /汉典工作模式/)
-  assert.match(t, /原始文件\/a\.json/)
+  assert.match(t, /待汉化\/a\.json/)
   assert.match(t, /翻译/)
   assert.match(t, /hd_prep/)
-  assert.match(t, /待校对/)
+  assert.match(t, /待审查/)
   assert.match(t, /已上传/)
 })
 
@@ -241,18 +241,18 @@ test('handler：自然语言任务 → steer 一条消息', async () => {
   const steered = []
   const r = await registered[0].handler({
     agent: { steer: (m) => steered.push(m) },
-    rawInput: '把 原始文件/a.json 按规范翻译',
+    rawInput: '把 待汉化/a.json 按规范翻译',
   })
   assert.equal(r.kind, 'success')
   assert.equal(steered.length, 1)
   const text = steered[0].content[0].text
-  assert.match(text, /把 原始文件\/a\.json 按规范翻译/)
+  assert.match(text, /把 待汉化\/a\.json 按规范翻译/)
 })
 
 test('handler：路径不存在 → error（不猜）', async () => {
   const { ctx, registered } = makeCtx()
   registerHandianCommand(ctx, { paths: () => paths })
-  const r = await registered[0].handler({ agent: {}, rawInput: '原始文件/不存在的文件.json' })
+  const r = await registered[0].handler({ agent: {}, rawInput: '待汉化/不存在的文件.json' })
   assert.equal(r.kind, 'error')
   assert.match(r.text, /路径不存在/)
 })

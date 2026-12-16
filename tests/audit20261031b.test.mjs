@@ -185,9 +185,9 @@ test('B11 服务端 modscan 返回的形状确实是 totals + byFile', async () 
     fs.writeFileSync(path.join(c.root, '汉化成果', '已上传', 'x.json'), JSON.stringify({
       M: { ItemName: { k1: { OriginalText: 'Thing', 'Translated_zh-CN': '东西' } } },
     }), 'utf8')
-    fs.mkdirSync(path.join(c.root, '原始文件'), { recursive: true })
+    fs.mkdirSync(path.join(c.root, '待汉化'), { recursive: true })
     fs.copyFileSync(path.join(c.root, '汉化成果', '已上传', 'x.json'),
-      path.join(c.root, '原始文件', 'x.json'))
+      path.join(c.root, '待汉化', 'x.json'))
     const r = modscan.scanAll(c.paths)
     assert.ok(r.totals, '必须有 totals')
     assert.equal(typeof r.totals.translated, 'number')

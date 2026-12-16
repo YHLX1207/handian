@@ -2098,7 +2098,7 @@ window.__ModuleLoader__.load({
                       id: 'hd-new-source', name: 'newSource',
                       'aria-label': '来源（必填，P6）',
                       className: 'hd-field', style: S.input,
-                      placeholder: '来源（必填）如：原始文件/3807750510.json 第 12 行',
+                      placeholder: '来源（必填）如：待汉化/3807750510.json 第 12 行',
                       value: newSource,
                       onChange: (e: any) => setNewSource(e.target.value),
                     }),

@@ -28,7 +28,7 @@ test('协议是稳定文本：不含易变数字/路径', () => {
 })
 
 test('协议写清流程：取上下文 → 处理 → 门禁 → 落盘 → 维护 → 报告', () => {
-  for (const k of ['hd_prep', 'check.py', '待校对', '已上传', '收尾维护', '报告']) {
+  for (const k of ['hd_prep', 'check.py', '待审查', '已上传', '收尾维护', '报告']) {
     assert.ok(WORK_PROTOCOL.includes(k), `协议缺少「${k}」`)
   }
 })

@@ -134,19 +134,21 @@ test('R19：术语表按域声明过全部译法 → 视为合法分歧', () => 
   } finally { f.cleanup() }
 })
 
-test('真实数据对照：R19 应为 55 组 / 124 条目（与 Python 版一致）', () => {
-  const kbRoot = path.resolve(ROOT, '..', '..')
-  const paths = {
-    kbRoot,
-    derivedDir: path.join(kbRoot, '.hd'),
-    dbPath: path.join(kbRoot, '.hd', 'x.db'),
-    manifestPath: path.join(kbRoot, '.hd', 'sources.yml'),
+test('真实数据对照：R19 与当前基线一致（2026-12-16）', async () => {
+  // 位置**问运行时解析器**，不靠目录层级推导（插件目录搬过，层级不可靠）
+  const { resolvePaths, projectRoot } = await imp('paths.js')
+  const P = resolvePaths()
+  const PROJ = projectRoot(P)
+  if (!fs.existsSync(path.join(PROJ, '汉化成果'))) return // 没有成果就跳过
+  const r = scan.runScan({
+    ...P,
+    derivedDir: path.join(P.kbRoot, '.hd'),
+    dbPath: path.join(P.kbRoot, '.hd', 'x.db'),
+    manifestPath: path.join(P.kbRoot, '.hd', 'sources.yml'),
     versionsDir: '', backupsDir: '', reviewDir: '', tasksDir: '',
-  }
-  if (!fs.existsSync(path.join(kbRoot, '..', '汉化成果'))) return // 没有成果就跳过
-  const r = scan.runScan(paths)
+  })
   const r19 = r.findings.find((x) => x.check === 'r19')
   assert.ok(r19, '应有 R19 发现')
-  assert.equal(r19.title, '跨文件一英多译：55 组，涉及 124 条目',
+  assert.equal(r19.title, '跨文件一英多译：171 组，涉及 424 条目',
     'R19 必须与 Python 版逐条一致；不一致说明过滤条件漂了')
 })

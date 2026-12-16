@@ -234,7 +234,7 @@ export interface DraftResult {
 }
 
 /**
- * 给某个原始文件起草档案初稿。
+ * 给某个待汉化起草档案初稿。
  *
  * `dryRun` 或提炼未启用 → 只返回将要用的提示词，**不调模型**。
  * 成功 → 产出**审核候选**（草稿 + `verifyState: unverified`），
@@ -269,7 +269,7 @@ function findExistingDraft(db: Db, title: string): string | null {
 /**
  * 源文件在项目内的相对路径，用于草稿的「来源」行与 `sources.ref`。
  *
- * 2026-10-29 修：之前硬编码成 `原始文件/<basename>`，但起草的源文件常常在
+ * 2026-10-29 修：之前硬编码成 `待汉化/<basename>`，但起草的源文件常常在
  * `汉化成果/待审查/` 里（已译成果），于是来源标注指向一个不存在的路径。
  */
 function relOfSource(p: Paths, abs: string): string {
@@ -287,7 +287,7 @@ export async function draftProfile(
   const s = readSettings(db)
   const full = path.isAbsolute(file) ? file : path.join(sourceDir(p), file)
   if (!fs.existsSync(full)) {
-    throw new ModDraftError('FILE_NOT_FOUND', `没有这个原始文件：${path.basename(full)}`)
+    throw new ModDraftError('FILE_NOT_FOUND', `没有这个待汉化：${path.basename(full)}`)
   }
   const { samples, domains, total, truncated } = samplesOf(full, {
     ...(opts.perDomain !== undefined ? { perDomain: opts.perDomain } : {}),
@@ -683,7 +683,7 @@ export async function reviewUpgrade(
       tags: ['LLM复核', '升级'],
       sources: needReview.slice(0, 10).map((x) => ({
         kind: 'file' as const,
-        ref: `原始文件/${base.newFile}`,
+        ref: `待汉化/${base.newFile}`,
         locator: x.key,
       })),
     }, {

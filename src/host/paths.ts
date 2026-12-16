@@ -26,14 +26,14 @@ export interface Config {
   /** 知识库根目录；留空则用环境变量 HD_KB_ROOT，再退回默认路径。 */
   kbRoot?: string
   /**
-   * **项目根**（译文/原始文件所在的那一级）；留空则用 HD_PROJECT_ROOT，再退回自动推导。
+   * **项目根**（译文/待汉化所在的那一级）；留空则用 HD_PROJECT_ROOT，再退回自动推导。
    *
    * ⚠️ 为什么要单独配这一项（2026-10-27 解耦）
    * -------------------------------------------
    * 早先 `projectRoot` 是 `dirname(kbRoot)` **推导**出来的 —— 即假设
    * 「知识库的上一级就是项目根」。这让**数据位置与项目位置强行绑死**：
    * 一旦把 `kbRoot` 配到别处（如 `~/.dsh/handian`），
-   * `projectRoot` 就会变成 `~/.dsh`，于是**找不到 `汉化成果/` 与 `原始文件/`**，
+   * `projectRoot` 就会变成 `~/.dsh`，于是**找不到 `汉化成果/` 与 `待汉化/`**，
    * R19 体检、界面域分析、上下文包、三源对照**全部失效**。
    *
    * 参考 KnowHub 的做法（`src/host/workspace.ts`）：它用 DSH 官方的
@@ -67,7 +67,7 @@ export interface Paths {
   reviewDir: string
   tasksDir: string
   /**
-   * 项目根（译文/原始文件所在的那一级）。
+   * 项目根（译文/待汉化所在的那一级）。
    *
    * **解析时确定一次**，之后不再推导 —— 这样 `kbRoot` 放哪都不影响它。
    */
@@ -148,7 +148,7 @@ export function resolveLocation(kbRoot: string, config: Config = {}): LocationIn
 }
 
 /**
- * 解析项目根（译文/原始文件所在的那一级）。
+ * 解析项目根（译文/待汉化所在的那一级）。
  *
  * 优先级：**显式配置 > 环境变量 > 位置指针 > 从 kbRoot 推导 > 当前工作目录**。
  *
@@ -192,7 +192,7 @@ export function getWorkspaceProjectRoot(): string | null {
  *
  * 判据（按可靠度）：
  *   1. 路径是**当前进程 cwd 的前缀**（会话在哪个工作区里跑）
- *   2. 路径下**确实有 `汉化成果/` 或 `原始文件/`**（是汉化项目而不是别的工作区）
+ *   2. 路径下**确实有 `汉化成果/` 或 `待汉化/`**（是汉化项目而不是别的工作区）
  *   3. 只有一个候选时就用它
  *
  * 都不满足就返回 null —— **宁可回退到指针/推导，也不要瞎猜**。
@@ -212,7 +212,7 @@ export function pickWorkspaceRoot(
   const cands = byCwd.length ? byCwd : paths
   // ② 看是不是汉化项目
   const looksProject = cands.filter((p) =>
-    fs.existsSync(path.join(p, '汉化成果')) || fs.existsSync(path.join(p, '原始文件')))
+    fs.existsSync(path.join(p, '汉化成果')) || fs.existsSync(path.join(p, '待汉化')) || fs.existsSync(path.join(p, '原始文件')))
   if (looksProject.length === 1) return looksProject[0]!
   if (looksProject.length > 1) return looksProject.sort((a, b) => b.length - a.length)[0]!
   // ③ 只有一个候选
@@ -221,7 +221,7 @@ export function pickWorkspaceRoot(
 }
 
 /**
- * 解析项目根（译文/原始文件所在的那一级）。
+ * 解析项目根（译文/待汉化所在的那一级）。
  *
  * 优先级：**显式配置 > 环境变量 > 位置指针 > DSH 工作区 > 从 kbRoot 推导 > 当前工作目录**。
  *
@@ -257,11 +257,12 @@ export function resolveProjectRoot(
     }
   }
   // 旧行为：知识库在项目下 → 上一级就是项目根。
-  // 只在**推导结果确实像个项目**（含汉化成果/原始文件/知识库 之一）时才用，
+  // 只在**推导结果确实像个项目**（含汉化成果/待汉化/知识库 之一）时才用，
   // 否则说明 kbRoot 已被配到别处，推导会指错。
   const derived = path.dirname(kbRoot)
   const looksLikeProject =
     fs.existsSync(path.join(derived, '汉化成果')) ||
+    fs.existsSync(path.join(derived, '待汉化')) ||
     fs.existsSync(path.join(derived, '原始文件')) ||
     fs.existsSync(path.join(derived, '知识库'))
   if (looksLikeProject) return { root: derived, source: 'derived' }
@@ -403,7 +404,7 @@ export function migrateDbLayout(p: Paths): {
 }
 
 /**
- * 项目根（译文/原始文件所在的那一级）。
+ * 项目根（译文/待汉化所在的那一级）。
  *
  * **首选已解析的值**（`resolvePaths()` 时确定，见 `resolveProjectRoot`）。
  *

@@ -26,7 +26,7 @@
  * ---------------------------------------
  * 用户意图是 `/hd <路径>` 让**当前会话的 agent** 自动使用并维护汉典。
  * 所以 `/hd` 后面跟的路径就是本会话的「工作范围」，它决定：
- *   · 自动做什么（原始文件→翻译；成果文件→校对/润色；目录→批量；维护→保养）
+ *   · 自动做什么（待汉化→翻译；成果文件→校对/润色；目录→批量；维护→保养）
  *   · 注入什么工作协议（告诉 agent 完整流程与维护清单）
  * 范围同样从日志折叠：重启/恢复后依然正确，且**只属于当前会话**。
  */
@@ -110,7 +110,7 @@ export function expandTilde(raw: string): string {
  *
  * 支持：
  *   · 绝对路径（`D:\...` / `D:/...` / `/abs/...`）
- *   · 相对路径（相对 `baseDir`，如 `原始文件/x.json`、`./x.json`、`../x`）
+ *   · 相对路径（相对 `baseDir`，如 `待汉化/x.json`、`./x.json`、`../x`）
  *   · `~` 展开（`~/...`）
  *   · 首尾引号（`"a b.json"`）
  */
@@ -201,7 +201,7 @@ export function parseScope(
 /**
  * 按路径判断活种。
  *
- *   · 原始文件/ 下 → 翻译
+ *   · 待汉化/ 下 → 翻译
  *   · 汉化成果/ 下 → 校对/润色（若文件为空译多则仍会翻译）
  *   · 目录 → 批量
  *   · 其它 → auto（让 agent 看情况）
@@ -212,7 +212,7 @@ export function classifyTarget(target: string): WorkScope['kind'] {
   const isFile = /\.[A-Za-z0-9]{1,6}$/.test(last)
   // 目录（末段没有扩展名）一律批量；文件再按所在阶段判
   if (!isFile) return 'batch'
-  if (/\/原始文件\//.test(t)) return 'translate'
+  if (/\/待汉化\//.test(t)) return 'translate'
   if (/\/汉化成果\/[^/]+\//.test(t)) return 'proofread'
   return 'auto'
 }
