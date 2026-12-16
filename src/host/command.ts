@@ -46,6 +46,7 @@ export function helpText(): string {
     '',
     '路径支持绝对路径、相对路径（相对项目根或会话 cwd）、~ 与引号：',
     `  /${COMMAND_ALIAS} 待汉化/3830500541.json`,
+    `  /${COMMAND_ALIAS} 待校正/3830500541.json   （旧翻译回流，同待汉化流程）`,
     `  /${COMMAND_ALIAS} "D:/项目/汉化/待汉化/3830500541.json"`,
     `  /${COMMAND_ALIAS} 待审查/2459400130.json 重点看直译腔`,
     `  /${COMMAND_ALIAS} "待汉化/a.json" "待汉化/b.json" "待汉化/c.json"`,

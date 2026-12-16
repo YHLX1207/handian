@@ -133,7 +133,7 @@ function findExisting(raw: string, baseDirs: string[]): string | null {
 
 /** 项目内的阶段目录名（不带斜杠）。旧布局也认，便于发布快照。 */
 const KNOWN_DIRS = new Set([
-  '待汉化', '待审查', '待上传', '已上传',
+  '待汉化', '待校正', '待审查', '待上传', '已上传',
   '原始文件', '汉化成果',
 ])
 
@@ -292,7 +292,7 @@ export function classifyTarget(target: string): WorkScope['kind'] {
   const isFile = /\.[A-Za-z0-9]{1,6}$/.test(last)
   // 目录（末段没有扩展名）一律批量；文件再按所在阶段判
   if (!isFile) return 'batch'
-  if (/\/待汉化\//.test(t)) return 'translate'
+  if (/\/待(汉化|校正)\//.test(t)) return 'translate'
   if (/\/待(审查|上传)\/|\/已上传\//.test(t)) return 'proofread'
   return 'auto'
 }

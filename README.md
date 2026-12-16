@@ -20,6 +20,9 @@ Project Zomboid B42 模组汉化的**知识库 + 半自动流水线**，以 DSH 
 /hd 快速 <文件> [写入]        零 token 确定性修正（不点亮工具）
 ```
 
+路径里的 `待校正/` 与 `待汉化/` **同流程**：都按翻译处理（空译补全、已译校对），
+产物同样只写 `待审查`。`待校正/` 专用于**旧翻译回流**。
+
 多个路径或一个目录会建立**有序任务队列**：
 
 ```text
@@ -116,7 +119,7 @@ dsh plugin --profile desktop add file:<本包目录或 .tgz>
 
 ```powershell
 node build.mjs                       # .ts → lib/*.js（Node 内置类型剥离，零第三方依赖）
-node --test "tests/**/*.test.mjs"    # 649 项
+node --test "tests/**/*.test.mjs"    # 650 项
 node selfcheck.mjs                   # 39 项插件清单审计
 node tests/parity.mjs                # 18 项对照基线
 ```

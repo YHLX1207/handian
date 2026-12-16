@@ -114,6 +114,11 @@ test('成果路径 → proofread；目录 → batch', () => {
   assert.equal(parseCommandInput('待审查', 'P').scope.kind, 'batch')
 })
 
+test('待校正：旧翻译回流，与待汉化同流程', () => {
+  assert.equal(parseCommandInput('待校正/a.json', 'P').scope.kind, 'translate')
+  assert.equal(parseCommandInput('待校正', 'P').scope.kind, 'batch')
+})
+
 test('维护 → maintain', () => {
   const r = parseCommandInput('维护', 'P')
   assert.equal(r.kind, 'task')
