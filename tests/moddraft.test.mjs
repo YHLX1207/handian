@@ -295,7 +295,7 @@ test('起草：文件不存在时报错', async () => {
     const db = dbMod.openDb(c.paths.dbPath)
     await assert.rejects(
       () => D.draftProfile(db, c.paths, '不存在.json', { dryRun: true }),
-      /没有这个待汉化/,
+    /没有这个待处理文件/,
     )
   } finally { c.cleanup() }
 })

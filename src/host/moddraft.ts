@@ -298,7 +298,7 @@ export async function draftProfile(
   const s = readSettings(db)
   const full = resolveSource(p, file)
   if (!fs.existsSync(full)) {
-    throw new ModDraftError('FILE_NOT_FOUND', `没有这个待汉化：${path.basename(full)}`)
+    throw new ModDraftError('FILE_NOT_FOUND', `没有这个待处理文件：${path.basename(full)}`)
   }
   const { samples, domains, total, truncated } = samplesOf(full, {
     ...(opts.perDomain !== undefined ? { perDomain: opts.perDomain } : {}),
@@ -607,6 +607,7 @@ export async function reviewUpgrade(
   const base = {
     oldFile: path.basename(of),
     newFile: path.basename(nf),
+    newRel: path.relative(projectRoot(p), nf).replace(/\\/g, '/'),
     stats: {
       changed: d.changed.length,
       added: d.added.length,
@@ -694,7 +695,7 @@ export async function reviewUpgrade(
       tags: ['LLM复核', '升级'],
       sources: needReview.slice(0, 10).map((x) => ({
         kind: 'file' as const,
-        ref: `待汉化/${base.newFile}`,
+        ref: base.newRel,
         locator: x.key,
       })),
     }, {
