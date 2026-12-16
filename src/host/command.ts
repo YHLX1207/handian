@@ -292,8 +292,18 @@ export function registerHandianCommand(hostCtx: unknown, deps: CommandDeps): voi
       if (typeof dispose === 'function') disposers.push(dispose)
     }
 
-    register(COMMAND_ALIAS, '用路径唤醒汉典工作模式（按需启用；不唤醒时不加载工具、不注入协议）')
-    register(COMMAND_NAME, 'hd 的完整名')
+    const safeRegister = (name: string, description: string): void => {
+      try {
+        register(name, description)
+      } catch (e) {
+        // 重名：多半是该会话挂着**旧一代**注册（旧代码没存 disposer，清不掉）。
+        // 不静默吞掉——明确告诉日志，便于判断「需新开会话 / 重启 DSH」。
+        log(`/${name} 注册失败（${String((e as Error).message ?? e).slice(0, 120)}）；` +
+          '该会话可能仍挂着旧版处理器，新开会话或重启 DSH 后生效')
+      }
+    }
+    safeRegister(COMMAND_ALIAS, '用路径唤醒汉典工作模式（按需启用；不唤醒时不加载工具、不注入协议）')
+    safeRegister(COMMAND_NAME, 'hd 的完整名')
     // 记下注销函数：下次重载/重注册时先清掉旧的，避免旧处理器占着名字不放
     ;(ctx as Record<symbol, unknown>)[CMD_DISPOSE] = disposers
     log(`已注册 /${COMMAND_ALIAS} 与 /${COMMAND_NAME}`)
