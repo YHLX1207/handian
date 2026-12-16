@@ -35,7 +35,7 @@ function freshKb(name = '知识库') {
   }
   // ⚠️ **必须显式给 projectRoot**。
   // 实测事故：`projectRoot` 早先从全局位置指针（`~/.dsh/handian-location.json`）
-  // 取，于是测试里 `path.join(P.projectRoot(c.paths), '汉化成果', '已上传')`
+  // 取，于是测试里 `path.join(P.projectRoot(c.paths), '已上传')`
   // 解析成了**真实项目**，测试写入了 6 个垃圾文件（100.json/200.json/b.json…）
   // 到真实译文目录。虽然 `resolvePaths` 现在「显式 kbRoot 时不看指针」，
   // 这里再显式钉住，双保险。
@@ -264,7 +264,7 @@ test('changes：首次快照把现有文件当基线（不是全算新增）', (
   const c = fresh()
   try {
     // 造一个成果文件
-    const rdir = path.join(P.projectRoot(c.paths), '汉化成果', '已上传')
+    const rdir = path.join(P.projectRoot(c.paths), '已上传')
     fs.mkdirSync(rdir, { recursive: true })
     fs.writeFileSync(path.join(rdir, '100.json'), '{"a":1}', 'utf8')
     const d1 = CH.snapshot(c.paths)
@@ -277,7 +277,7 @@ test('changes：首次快照把现有文件当基线（不是全算新增）', (
 test('changes：改内容能被检出，改回即消失（哈希判据不是时间）', () => {
   const c = fresh()
   try {
-    const rdir = path.join(P.projectRoot(c.paths), '汉化成果', '已上传')
+    const rdir = path.join(P.projectRoot(c.paths), '已上传')
     fs.mkdirSync(rdir, { recursive: true })
     const f = path.join(rdir, '200.json')
     fs.writeFileSync(f, '{"a":1}', 'utf8')
@@ -297,7 +297,7 @@ test('changes：改内容能被检出，改回即消失（哈希判据不是时�
 test('changes：peek 不改检查点（面板刷新不该移动基线）', () => {
   const c = fresh()
   try {
-    const rdir = path.join(P.projectRoot(c.paths), '汉化成果', '已上传')
+    const rdir = path.join(P.projectRoot(c.paths), '已上传')
     fs.mkdirSync(rdir, { recursive: true })
     fs.writeFileSync(path.join(rdir, '300.json'), '{}', 'utf8')
     CH.snapshot(c.paths)
@@ -315,7 +315,7 @@ test('changes：peek 不改检查点（面板刷新不该移动基线）', () =>
 test('changes：新增与删除都能检出', () => {
   const c = fresh()
   try {
-    const rdir = path.join(P.projectRoot(c.paths), '汉化成果', '已上传')
+    const rdir = path.join(P.projectRoot(c.paths), '已上传')
     fs.mkdirSync(rdir, { recursive: true })
     fs.writeFileSync(path.join(rdir, 'a.json'), '{}', 'utf8')
     fs.writeFileSync(path.join(rdir, 'b.json'), '{}', 'utf8')

@@ -270,7 +270,7 @@ function findExistingDraft(db: Db, title: string): string | null {
  * 源文件在项目内的相对路径，用于草稿的「来源」行与 `sources.ref`。
  *
  * 2026-10-29 修：之前硬编码成 `待汉化/<basename>`，但起草的源文件常常在
- * `汉化成果/待审查/` 里（已译成果），于是来源标注指向一个不存在的路径。
+ * `待审查/` 里（已译成果），于是来源标注指向一个不存在的路径。
  */
 function relOfSource(p: Paths, abs: string): string {
   const root = path.dirname(sourceDir(p))

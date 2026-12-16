@@ -80,7 +80,7 @@ function fingerprint() {
     }
   }
   for (const d of KB_DIRS) add(path.join(KB, d))
-  add(path.join(PROJ, '汉化成果'))
+  add(path.join(PROJ))
   return {
     hash: crypto.createHash('sha256').update(parts.join('\n')).digest('hex').slice(0, 16),
     files: parts.length,
@@ -155,7 +155,7 @@ const record = (name, v, note = '') => { values[name] = { value: String(v), note
    * 改为按阶段优先级找第一个存在的候选文件。
    */
   const candidates = ['待审查', '待上传', '已上传']
-    .map((d) => `汉化成果/${d}/3820971639.json`)
+    .map((d) => `${d}/3820971639.json`)
   const found = candidates.find((f) => {
     try { return fs.statSync(path.join(PROJ, f)).isFile() } catch { return false }
   })

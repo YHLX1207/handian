@@ -60,7 +60,7 @@ const QUALITY_DIRS = ['待审查', '待上传', '已上传']
 /** 递归找成果 JSON。 */
 export function listResultFiles(p: Paths): Array<{ file: string; folder: string }> {
   const out: Array<{ file: string; folder: string }> = []
-  const root = path.join(projectRoot(p), '汉化成果')
+  const root = projectRoot(p)
   if (!fs.existsSync(root)) return out
   for (const folder of QUALITY_DIRS) {
     const dir = path.join(root, folder)

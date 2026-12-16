@@ -189,7 +189,7 @@ export const TM_STAGE_PRIORITY = ['已上传', '待上传', '待审查'] as cons
 
 export function buildTm(p: Paths, excludeFile: string): Map<string, string> {
   const tm = new Map<string, string>()
-  const root = path.join(projectRoot(p), '汉化成果')
+  const root = projectRoot(p)
   for (const d of TM_STAGE_PRIORITY) {
     const dir = path.join(root, d)
     if (!fs.existsSync(dir)) continue
@@ -760,7 +760,7 @@ export async function runAuto(
   // ── 落盘 ──────────────────────────────────────────────────
   const canWrite = dryRun === false && checkOk === true
   if (canWrite) {
-    const dir = path.join(projectRoot(p), '汉化成果', targetDir)
+    const dir = path.join(projectRoot(p), targetDir)
     fs.mkdirSync(dir, { recursive: true })
     output = path.join(dir, path.basename(abs))
     // 备份旧文件（若已存在）

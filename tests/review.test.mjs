@@ -35,7 +35,7 @@ function fresh() {
   for (const d of ['10_规范', '20_术语库', '30_语料', '40_模组档案', '50_知识']) {
     fs.mkdirSync(path.join(kb, d), { recursive: true })
   }
-  fs.mkdirSync(path.join(root, '汉化成果', '已上传'), { recursive: true })
+  fs.mkdirSync(path.join(root, '已上传'), { recursive: true })
   const paths = {
     kbRoot: kb,
     derivedDir: path.join(kb, '.hd'),

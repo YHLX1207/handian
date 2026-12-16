@@ -110,8 +110,8 @@ test('路径带说明：说明原样保留', () => {
 })
 
 test('成果路径 → proofread；目录 → batch', () => {
-  assert.equal(parseCommandInput('汉化成果/待审查/a.json', 'P').scope.kind, 'proofread')
-  assert.equal(parseCommandInput('汉化成果/待审查', 'P').scope.kind, 'batch')
+  assert.equal(parseCommandInput('待审查/a.json', 'P').scope.kind, 'proofread')
+  assert.equal(parseCommandInput('待审查', 'P').scope.kind, 'batch')
 })
 
 test('维护 → maintain', () => {

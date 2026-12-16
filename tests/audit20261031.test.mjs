@@ -41,7 +41,7 @@ function fresh() {
   for (const d of ['10_规范', '20_术语库', '30_语料', '40_模组档案', '50_知识']) {
     fs.mkdirSync(path.join(kb, d), { recursive: true })
   }
-  fs.mkdirSync(path.join(root, '汉化成果', '已上传'), { recursive: true })
+  fs.mkdirSync(path.join(root, '已上传'), { recursive: true })
   const paths = {
     kbRoot: kb,
     projectRoot: root,
@@ -79,7 +79,7 @@ test('A1 增量：超出配额的项下次仍会报（不再永久消失）', ()
   const c = fresh()
   try {
     // 造 3 组跨文件一英多译 → R19 报 3 条
-    const up = path.join(c.root, '汉化成果', '已上传')
+    const up = path.join(c.root, '已上传')
     const pairs = [
       ['Battery Charger', '电池充电器', '电池充电机'],
       ['Water Purifier', '净水器', '水净化器'],

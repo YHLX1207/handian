@@ -33,7 +33,7 @@ function fresh() {
   for (const d of ['10_规范', '20_术语库', '30_语料', '40_模组档案', '50_知识']) {
     fs.mkdirSync(path.join(kb, d), { recursive: true })
   }
-  fs.mkdirSync(path.join(root, '汉化成果', '已上传'), { recursive: true })
+  fs.mkdirSync(path.join(root, '已上传'), { recursive: true })
   const paths = {
     kbRoot: kb,
     derivedDir: path.join(kb, '.hd'),
@@ -209,7 +209,7 @@ test('作用域：kbRoot 与项目根分处两地时，项目内的会话仍算�
     assert.equal(inProject.insideKb, true, '项目根下的会话应算库内（哪怕 kbRoot 在别处）')
     assert.equal(inProject.writable, true)
 
-    const sub = path.join(elsewhere, '汉化成果', '待审查')
+    const sub = path.join(elsewhere, '待审查')
     fs.mkdirSync(sub, { recursive: true })
     const inSub = scopeMod.resolveScope(
       { agent: { session: { header: { cwd: sub } } } }, detached)
@@ -366,7 +366,7 @@ test('注入作用域：项目内注入，项目外不注入', () => {
 
     /**
      * 夹具里 `paths.projectRoot` 是 **undefined**，此时 `projectRoot(p)` 按设计
-     * 回退到 `dirname(kbRoot)`（= `c.root`，含 `汉化成果/`）。所以这里测的是
+     * 回退到 `dirname(kbRoot)`（= `c.root`，含 ``）。所以这里测的是
      * **回退路径**；下面单独测显式 `projectRoot`。
      */
     const projFallback = c.root
@@ -378,7 +378,7 @@ test('注入作用域：项目内注入，项目外不注入', () => {
     )
 
     // ② 项目内（kbRoot 及其子目录、项目根及其子目录）→ 注入
-    for (const inside of [c.kb, c.kb + '/50_知识', projFallback, projFallback + '/汉化成果']) {
+    for (const inside of [c.kb, c.kb + '/50_知识', projFallback, projFallback + '/已上传']) {
       const d = injectMod.buildDigest({ db: c.db, paths: c.paths, scope: { ...scope, cwd: inside }, cwd: inside })
       assert.ok(d.length > 0, `项目内应注入：${inside}`)
     }
@@ -401,7 +401,7 @@ test('注入作用域：项目内注入，项目外不注入', () => {
     //    项目根下的会话仍要注入，而两边之外不注入
     const detached = { ...c.paths, projectRoot: projFallback }
     const inProj = injectMod.buildDigest({
-      db: c.db, paths: detached, scope: { ...scope, cwd: projFallback + '/汉化成果' }, cwd: projFallback + '/汉化成果',
+      db: c.db, paths: detached, scope: { ...scope, cwd: projFallback + '/已上传' }, cwd: projFallback + '/已上传',
     })
     assert.ok(inProj.length > 0, '显式 projectRoot 下的子目录应注入')
   } finally { c.cleanup() }

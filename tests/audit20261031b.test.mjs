@@ -31,7 +31,7 @@ function fresh() {
   for (const d of ['10_规范', '20_术语库', '30_语料', '40_模组档案', '50_知识']) {
     fs.mkdirSync(path.join(kb, d), { recursive: true })
   }
-  fs.mkdirSync(path.join(root, '汉化成果', '已上传'), { recursive: true })
+  fs.mkdirSync(path.join(root, '已上传'), { recursive: true })
   const paths = {
     kbRoot: kb,
     projectRoot: root,
@@ -133,11 +133,11 @@ test('B1 prep：原版语料里查不到的英文不再是空数组', () => {
   const c = fresh()
   try {
     // 成果文件里放一个「原版语料一定没有」的英文
-    const file = path.join(c.root, '汉化成果', '已上传', 'm.json')
+    const file = path.join(c.root, '已上传', 'm.json')
     fs.writeFileSync(file, JSON.stringify({
       M: { ItemName: { k1: { OriginalText: 'Zzz Nonexistent Mod Item 9000', 'Translated_zh-CN': '某物' } } },
     }), 'utf8')
-    const pack = prep.buildPrep(c.paths, path.join('汉化成果', '已上传', 'm.json'))
+    const pack = prep.buildPrep(c.paths, path.join('已上传', 'm.json'))
     assert.ok(pack.vanilla.length > 0, '**必须产出条目**（早先循环里一次 push 都没有，恒空）')
     assert.ok(pack.vanilla.some((v) => v.en === 'Zzz Nonexistent Mod Item 9000'))
   } finally { c.cleanup() }
@@ -146,7 +146,7 @@ test('B1 prep：原版语料里查不到的英文不再是空数组', () => {
 test('B2 prep：可复用译法默认就有值（不再要求 keepSelf）', () => {
   const c = fresh()
   try {
-    const up = path.join(c.root, '汉化成果', '已上传')
+    const up = path.join(c.root, '已上传')
     fs.writeFileSync(path.join(up, 'a.json'), JSON.stringify({
       M: { G: { k1: { OriginalText: 'Shared Term', 'Translated_zh-CN': '共享术语' } } },
     }), 'utf8')
@@ -154,7 +154,7 @@ test('B2 prep：可复用译法默认就有值（不再要求 keepSelf）', () =
       M: { G: { k1: { OriginalText: 'Shared Term', 'Translated_zh-CN': '共享术语' } } },
     }), 'utf8')
 
-    const pack = prep.buildPrep(c.paths, path.join('汉化成果', '已上传', 'a.json'))
+    const pack = prep.buildPrep(c.paths, path.join('已上传', 'a.json'))
     assert.ok(pack.reuse.count > 0, '**默认就要去找**（早先只在 keepSelf=true 时有值，而没人传它）')
     assert.equal(pack.reuse.samples[0].zh, '共享术语')
     assert.notEqual(pack.reuse.samples[0].from, 'a.json', '默认应排除本文件自指')
@@ -182,11 +182,11 @@ test('B11 服务端 modscan 返回的形状确实是 totals + byFile', async () 
   const modscan = await imp('modscan.js')
   const c = fresh()
   try {
-    fs.writeFileSync(path.join(c.root, '汉化成果', '已上传', 'x.json'), JSON.stringify({
+    fs.writeFileSync(path.join(c.root, '已上传', 'x.json'), JSON.stringify({
       M: { ItemName: { k1: { OriginalText: 'Thing', 'Translated_zh-CN': '东西' } } },
     }), 'utf8')
     fs.mkdirSync(path.join(c.root, '待汉化'), { recursive: true })
-    fs.copyFileSync(path.join(c.root, '汉化成果', '已上传', 'x.json'),
+    fs.copyFileSync(path.join(c.root, '已上传', 'x.json'),
       path.join(c.root, '待汉化', 'x.json'))
     const r = modscan.scanAll(c.paths)
     assert.ok(r.totals, '必须有 totals')

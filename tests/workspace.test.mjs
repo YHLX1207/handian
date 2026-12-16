@@ -19,10 +19,10 @@ const imp = (rel) => import('file:///' + path.join(LIB, rel).replace(/\\/g, '/')
 
 const P = await imp('paths.js')
 
-/** 造一个临时「项目」：含 汉化成果/ 与 知识库/。 */
+/** 造一个临时「项目」：含  与 知识库/。 */
 function mkProject() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hd-ws-'))
-  fs.mkdirSync(path.join(root, '汉化成果', '已上传'), { recursive: true })
+  fs.mkdirSync(path.join(root, '已上传'), { recursive: true })
   fs.mkdirSync(path.join(root, '知识库', '10_规范'), { recursive: true })
   return root
 }
@@ -43,10 +43,10 @@ test('工作区：cwd 在某个工作区内 → 选它（前缀匹配）', () =>
 
 test('工作区：cwd 不在任何工作区内 → 优先「像汉化项目」的那个', () => {
   const proj = mkProject()
-  const other = fs.mkdtempSync(path.join(os.tmpdir(), 'hd-other-'))   // 没有 汉化成果/
+  const other = fs.mkdtempSync(path.join(os.tmpdir(), 'hd-other-'))   // 没有 
   try {
     const picked = P.pickWorkspaceRoot([{ path: other }, { path: proj }], 'C:/Windows')
-    assert.equal(picked, proj, '有 汉化成果/ 的那个才是本项目')
+    assert.equal(picked, proj, '有  的那个才是本项目')
   } finally { fs.rmSync(proj, { recursive: true, force: true }); fs.rmSync(other, { recursive: true, force: true }) }
 })
 
@@ -61,7 +61,7 @@ test('工作区：多个都像项目且 cwd 不匹配 → **不瞎猜**，返回
   const a = mkProject()
   const b = mkProject()
   try {
-    // 两个都有 汉化成果/，cwd 在别处 → 无法判定
+    // 两个都有 ，cwd 在别处 → 无法判定
     const picked = P.pickWorkspaceRoot([{ path: a }, { path: b }], 'C:/Windows')
     assert.ok(picked === a || picked === b || picked === null,
       '允许挑最长路径或 null，但不能是无关路径')
