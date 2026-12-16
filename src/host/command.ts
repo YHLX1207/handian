@@ -23,7 +23,7 @@ import { randomUUID } from 'node:crypto'
 import type { Paths } from './paths.ts'
 import {
   COMMAND_NAME, COMMAND_ALIAS, renderActivationState,
-  getActivation, parseScope, type WorkScope,
+  getActivation, parseScope, resolveScope, type WorkScope,
 } from './activation.ts'
 import { runAuto } from './automode.ts'
 import type { LlmConfig } from './translator.ts'
@@ -186,7 +186,11 @@ export function registerHandianCommand(hostCtx: unknown, deps: CommandDeps): voi
 
               case 'status': {
                 const state = getActivation(agent)
-                return { kind: 'success', text: renderActivationState(state, p) }
+                const resolved = resolveScope(state, p.projectRoot)
+                return {
+                  kind: 'success',
+                  text: renderActivationState({ ...state, scope: resolved ?? state.scope }, p),
+                }
               }
 
               case 'help':
