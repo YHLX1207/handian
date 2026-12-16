@@ -165,9 +165,34 @@ export function resolveTarget(
 }
 
 /**
+ * 旧注册的注销函数挂在 `agent.ctx` 上（`Symbol.for`，跨模块重载可找回）。
+ *
+ * 为什么需要它（2026-12-16 踩到的真实 bug）：
+ * `/hd` 注册在 `agent.ctx`（会话作用域），而 DSH 的规则是「插件卸载不会清理
+ * agent 作用域注册」。于是插件 HMR 重载后：
+ *   · 旧一代 `/hd` 处理器仍留在已存在的会话里（跑的是旧代码）；
+ *   · 新一代又不会对已存在的 agent 重发 `agent/created` → 永远不补注册；
+ *   · 同名命令再次注册会抛 "already registered"。
+ * 结果：用户看到的是**旧版路径解析**（带引号的绝对路径被拼到项目根后面）。
+ * 修法：每次注册前先注销旧注册，并让插件加载时对已存在 agent 补注册。
+ */
+const CMD_DISPOSE = Symbol.for('handian.command.dispose')
+
+/** 注销上一次挂在这个 ctx 上的 `/hd`（没有就什么也不做）。 */
+function disposePreviousCommand(ctx: unknown): void {
+  try {
+    const prev = (ctx as Record<symbol, unknown>)[CMD_DISPOSE]
+    if (typeof prev === 'function') (prev as () => void)()
+    else if (Array.isArray(prev)) for (const f of prev) if (typeof f === 'function') f()
+    delete (ctx as Record<symbol, unknown>)[CMD_DISPOSE]
+  } catch { /* 旧注册清不掉不阻塞新注册 */ }
+}
+
+/**
  * 注册命令。
  *
  * 生产路径传 `agent.ctx`（会话作用域），见 `index.ts`；这样别的项目看不到 `/hd`。
+ * 重复调用是安全的：会先注销上一次的注册（见 `CMD_DISPOSE` 注释）。
  */
 export function registerHandianCommand(hostCtx: unknown, deps: CommandDeps): void {
   const ctx = hostCtx as {
@@ -175,6 +200,7 @@ export function registerHandianCommand(hostCtx: unknown, deps: CommandDeps): voi
     commands?: { register: (def: unknown) => () => void }
   }
   const log = deps.log ?? (() => {})
+  disposePreviousCommand(ctx)
   if (typeof ctx.inject !== 'function') return
 
   ctx.inject(['commands'], (sub) => {
@@ -185,8 +211,9 @@ export function registerHandianCommand(hostCtx: unknown, deps: CommandDeps): voi
       return
     }
 
+    const disposers: Array<() => void> = []
     const register = (name: string, description: string): void => {
-      commands.register({
+      const dispose = commands.register({
         name,
         description,
         input: { hint: '<路径> [说明] ｜ 维护 ｜ off ｜ status ｜ 快速 <文件>' },
@@ -262,10 +289,13 @@ export function registerHandianCommand(hostCtx: unknown, deps: CommandDeps): voi
           }
         },
       })
+      if (typeof dispose === 'function') disposers.push(dispose)
     }
 
     register(COMMAND_ALIAS, '用路径唤醒汉典工作模式（按需启用；不唤醒时不加载工具、不注入协议）')
     register(COMMAND_NAME, 'hd 的完整名')
+    // 记下注销函数：下次重载/重注册时先清掉旧的，避免旧处理器占着名字不放
+    ;(ctx as Record<symbol, unknown>)[CMD_DISPOSE] = disposers
     log(`已注册 /${COMMAND_ALIAS} 与 /${COMMAND_NAME}`)
   })
 }
