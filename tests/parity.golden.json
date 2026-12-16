@@ -1,0 +1,80 @@
+{
+ "at": "2026-12-08T17:23:55.719Z",
+ "fingerprint": "2ba660af276bdb5c",
+ "files": 583,
+ "note": "TS 版对照基线。值变了先看指纹：指纹不变=代码漂了；指纹变了=数据变了。",
+ "rows": {
+  "知识篇数": {
+   "value": "131",
+   "note": ""
+  },
+  "类型分布": {
+   "value": "convention=31,decision=9,issue=11,memory=14,profile=66",
+   "note": ""
+  },
+  "检索「装填 打包」": {
+   "value": "4",
+   "note": ""
+  },
+  "检索「枪械 空格」": {
+   "value": "7",
+   "note": ""
+  },
+  "检索「术语 语境」": {
+   "value": "16",
+   "note": ""
+  },
+  "检索「装填 空格」": {
+   "value": "3",
+   "note": ""
+  },
+  "检索「模组 档案」": {
+   "value": "50",
+   "note": ""
+  },
+  "检索「特质 技能」": {
+   "value": "6",
+   "note": ""
+  },
+  "检索「不存在的XYZ组合」": {
+   "value": "0",
+   "note": ""
+  },
+  "R19 标题": {
+   "value": "跨文件一英多译：171 组，涉及 424 条目",
+   "note": ""
+  },
+  "R19 条目总数": {
+   "value": "57729",
+   "note": ""
+  },
+  "回流候选数": {
+   "value": "146",
+   "note": ""
+  },
+  "回流前5": {
+   "value": "24:Convert to 9x19mm Round | 23:Convert to .30-30 Round | 23:Convert to 7.62x51mm Round | 23:Convert to 5.56x45mm Round | 23:Convert to 12g Round",
+   "note": ""
+  },
+  "look「Battery」原版命中": {
+   "value": "31",
+   "note": "术语2/我们1"
+  },
+  "look「Heater」原版命中": {
+   "value": "30",
+   "note": "术语3/我们1"
+  },
+  "look「Fridge」原版命中": {
+   "value": "25",
+   "note": "术语0/我们1"
+  },
+  "prep 模组档案": {
+   "value": "XannyArmsCore、XannyArmsGunPack",
+   "note": ""
+  },
+  "prep 条目数": {
+   "value": "463",
+   "note": ""
+  }
+ }
+}

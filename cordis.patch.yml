@@ -1,0 +1,9 @@
+# 汉典 bundle patch。
+#
+# 只插一行：宿主半边（工具 + SQLite + HTTP 路由）。
+# 客户端半边由 package.json 的 dsh.client 声明驱动，不需要单独的 insert 行。
+- insert:
+    - id: handian
+      name: 'handian'
+      config:
+        kbRoot: ''
