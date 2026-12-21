@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Handian",
-    "description": "Localization knowledge base and semi-automatic translation pipeline for Project Zomboid mods: vanilla EN to CN evidence, term base, mod profiles, rule checks and a review queue. Type /handian to enable it in a session; until then it adds no tools and no prompt text."
+    "description": "Localization knowledge base and semi-automatic translation pipeline for Project Zomboid mods: vanilla EN to CN evidence, term base, mod profiles, rule checks and a review queue. Type /hd to enable it in a session; until then it adds no tools and no prompt text."
   }
 }
