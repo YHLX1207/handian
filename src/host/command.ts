@@ -121,7 +121,7 @@ const KIND_ACTION: Record<WorkScope['kind'], string> = {
   proofread: '校对并润色这个成果文件（不要新增无关内容）',
   batch: '处理这个目录下的全部文件',
   queue: '按任务列表依次处理这些文件（一次一个，不并行）',
-  maintain: '维护汉典本身（体检、补档案、术语回流、知识沉淀）',
+  maintain: '维护汉典本身（体检、补档案含核心设定、术语回流、知识沉淀）',
   auto: '按路径内容判断该做什么',
 }
 
