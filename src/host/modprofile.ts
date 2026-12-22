@@ -60,6 +60,72 @@ export interface ProfileFacts {
   vanillaRate: number
   /** 术语库覆盖率（0–1）。 */
   termRate: number
+  /** 按译文词频推断的题材类型 + 依据（不编剧情）。 */
+  coreType: { label: string; detail: string }
+  /** 各界面域的代表条目（英文 → 中文），按域条目数降序。 */
+  samples: Array<{ group: string; n: number; rows: Array<{ en: string; zh: string }> }>
+}
+
+/** 题材关键词表（只用于从**实际译文**判断类别，不生成剧情）。 */
+const TYPE_RULES: Array<{ label: string; re: RegExp }> = [
+  { label: '枪械 / 弹药', re: /\b(guns?|rifles?|pistols?|shotguns?|revolvers?|ammo|bullets?|rounds?|magazines?|muzzle|scopes?|sights?|barrels?|receivers?|handguards?|stocks?|suppressou?rs?|caliber|cartridge|grenades?|weapons?|foregrips?|attachments?)\b/gi },
+  { label: '车辆 / 房车', re: /\b(cars?|trucks?|rvs?|vehicles?|wheels?|engines?|trunks?|hoods?|bumpers?|trailers?|motors?|doors?)\b/gi },
+  { label: '食物 / 烹饪', re: /\b(foods?|cook(ing)?|recipes?|ingredients?|meals?|coffee|drinks?|eat(ing)?|kitchen|farms?|crops?|water|flour|sugar|meat)\b/gi },
+  { label: 'NPC / 同伴', re: /\b(npcs?|companions?|survivors?|humans?|moodles?|traits?|personality|talk|chat|friend|relationship|hunger|thirst|needs?)\b/gi },
+  { label: '地图 / 建筑', re: /\b(maps?|buildings?|rooms?|doors?|walls?|floors?|houses?|bases?|cellars?|stairs?|ladders?)\b/gi },
+  { label: '界面 / 系统', re: /\b(ui|menus?|buttons?|options?|sandbox|config|settings?|hud|panels?|tooltips?|mod|admin)\b/gi },
+  { label: '服装 / 装备', re: /\b(cloth(ing|es)?|shirts?|pants?|jackets?|armou?r|helmets?|boots?|gloves?|bags?|backpacks?|masks?|caps?|hats?)\b/gi },
+  { label: '医疗 / 生存', re: /\b(medic(al|ine)|bandages?|pills?|health|injuries?|infection|wounds?|thermometer|oxygen|gas|propane|fuel)\b/gi },
+]
+
+/** 按译文词频推断题材，返回类型与可核对依据。 */
+export function classifyCore(entries: Entry[]): { label: string; detail: string } {
+  const text = entries.map((e) => e.en || '').join('\n')
+  const scores = TYPE_RULES.map((rule) => {
+    rule.re.lastIndex = 0
+    const m = text.match(rule.re)
+    return { label: rule.label, n: m ? m.length : 0 }
+  }).sort((a, b) => b.n - a.n)
+  const top = scores[0]
+  const second = scores[1]
+  if (!top || top.n < 1) return { label: '综合 / 待细分', detail: '未见题材关键词' }
+  if (second && top.n - second.n <= 2 && top.n < 8) {
+    return {
+      label: `${top.label}（混合 ${second.label}）`,
+      detail: `${top.n} vs ${second.n} 次命中，题材边界不明显`,
+    }
+  }
+  return { label: top.label, detail: `${top.n} 次关键词命中（第二 ${second?.n ?? 0}）` }
+}
+
+/** 每个界面域取几条代表译文。 */
+function sampleByGroup(entries: Entry[]): ProfileFacts['samples'] {
+  const byGroup = new Map<string, Entry[]>()
+  for (const e of entries) {
+    const g = e.group || '（未分组）'
+    const list = byGroup.get(g) ?? []
+    list.push(e)
+    byGroup.set(g, list)
+  }
+  return [...byGroup.entries()]
+    .sort((a, b) => b[1].length - a[1].length)
+    .slice(0, 6)
+    .map(([group, list]) => {
+      const rows: Array<{ en: string; zh: string }> = []
+      const seen = new Set<string>()
+      for (const e of list) {
+        const en = e.en.trim()
+        const zh = e.zh.trim()
+        if (!en || !zh || en.length > 55 || zh.length > 55) continue
+        const key = en + '\u0000' + zh
+        if (seen.has(key)) continue
+        seen.add(key)
+        rows.push({ en, zh })
+        if (rows.length >= 5) break
+      }
+      return { group, n: list.length, rows }
+    })
+    .filter((s) => s.rows.length > 0)
 }
 
 /** 读一个成果 JSON 的条目。 */
@@ -198,6 +264,8 @@ export function factsFor(
     crossVariants,
     vanillaRate: n ? vanillaHit / n : 0,
     termRate: n ? termHit / n : 0,
+    coreType: classifyCore(entries),
+    samples: sampleByGroup(entries),
   }
 }
 
@@ -211,9 +279,43 @@ export function renderProfile(f: ProfileFacts): string {
   L.push(`- 界面域：${f.groups.map((g) => `${g.group} ${g.n}`).join(' / ')}`)
   L.push(`- 依据覆盖：原版语料 ${pct(f.vanillaRate)}　术语库 ${pct(f.termRate)}`)
   L.push('')
-  L.push('## 核心设定（待补）', '')
-  L.push('> 这一节**不自动生成**：模组玩法/世界观只能由人判断。')
-  L.push('> 补之前，本档案只提供下面这些可核对的事实。')
+  L.push('## 核心设定（译文实证）', '')
+  L.push(`- **类型判断**：${f.coreType.label}（依据：${f.coreType.detail}）`)
+  L.push(`- **条目规模**：${f.entries} 条（已译 ${f.translated}）`)
+  if (f.mods.length) L.push(`- **包含模组**：${f.mods.join(' / ')}`)
+  L.push('')
+  L.push('> 下面的内容**全部来自本模组的实际译文**，只描述「字符串能证明有什么」，')
+  L.push('> 不补剧情、不猜作者意图；更深的玩法/世界观由人补充。')
+  L.push('')
+  if (f.samples.length) {
+    L.push('### 从译文可见的内容', '')
+    L.push('| 界面域 | 代表条目（英文 → 中文） |')
+    L.push('|---|---|')
+    for (const s of f.samples) {
+      L.push(`| ${s.group}（${s.n} 条） | ${s.rows.map((r) => `\`${r.en}\` → \`${r.zh}\``).join('<br>')} |`)
+    }
+    L.push('')
+  }
+  const notes: string[] = []
+  if (f.coreType.label.startsWith('枪械')) {
+    notes.push('这是武器/弹药类内容：包含枪械部件、弹药或射击相关文本；译文需与枪械术语保持一致。')
+  } else if (f.coreType.label.startsWith('车辆')) {
+    notes.push('这是车辆/载具类内容：包含车辆部件与驾驶/车厢交互文本；注意「车厢/后备箱」等载具语境。')
+  } else if (f.coreType.label.startsWith('食物')) {
+    notes.push('这是食物/烹饪类内容：包含食材、菜名与烹饪动作；注意食物名与容器格式。')
+  } else if (f.coreType.label.startsWith('NPC')) {
+    notes.push('这是 NPC/同伴类内容：包含对话、状态、性格与互动选项；注意语气和人物称呼。')
+  } else {
+    notes.push('这是系统/综合类内容：以界面、配置或各类物品为主；具体玩法需按界面域判断。')
+  }
+  if (f.localVariants.length) {
+    notes.push(`本文件内有 ${f.localVariants.length} 组同一英文多译，翻译前先按上下文统一（见下方「本文件内多译」）。`)
+  }
+  if (f.crossVariants.length) {
+    notes.push(`有 ${f.crossVariants.length} 组跨文件译法差异，先确认语境再决定是否统一（见下方表格）。`)
+  }
+  L.push('### 翻译要点', '')
+  for (const n of notes) L.push(`- ${n}`)
   L.push('')
 
   if (f.terms.length) {

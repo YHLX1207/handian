@@ -248,18 +248,42 @@ test('modprofile：draft 档案不算可用（prep 会过滤它）', async () =>
   } finally { f.cleanup() }
 })
 
-test('modprofile：生成正文只含事实，不含「核心设定」推断', async () => {
+test('modprofile：核心设定只写译文实证，不编剧情', async () => {
   const modprofile = await imp('modprofile.js')
   const f = fixture()
   try {
     f.write(path.join('已上传'), '1234567890.json', {
-      MyMod: { ItemName: { a: leaf('Muzzle device', '枪口配件'), b: leaf('Weight', '重量') } },
+      MyMod: { ItemName: {
+        a: leaf('Muzzle device', '枪口配件'),
+        b: leaf('Iron sight', '机械瞄准具'),
+        c: leaf('Suppressor', '消音器'),
+        d: leaf('Charging handle', '拉机柄'),
+        e: leaf('Gas block', '导气块'),
+        f: leaf('Foregrip', '前握把'),
+      } },
     })
     const facts = modprofile.factsFor(f.paths, path.join(f.root, '已上传', '1234567890.json'))
     const body = modprofile.renderProfile(facts)
     assert.ok(body.includes('1234567890'), '应有 workshop id')
-    assert.ok(body.includes('核心设定（待补）'), '核心设定必须是「待补」而不是编造')
+    assert.ok(body.includes('核心设定（译文实证）'), '核心设定应来自译文实证')
+    assert.ok(body.includes('枪械 / 弹药'), '应按词频判出题材')
+    assert.ok(body.includes('ItemName（6 条）'), '界面域应是 ItemName 而不是模组名')
     assert.ok(!/这是.*模组[，,].*玩法/.test(body), '不该出现编造的玩法描述')
     assert.ok(body.includes('Muzzle device') || body.includes('Weight'), '应列事实')
+  } finally { f.cleanup() }
+})
+
+test('modprofile：walkEntries 的 group 是界面域、mod 是模组名', async () => {
+  const modprofile = await imp('modprofile.js')
+  const scan = await imp('scan.js')
+  const f = fixture()
+  try {
+    const file = path.join(f.root, '已上传', '1234567890.json')
+    f.write(path.join('已上传'), '1234567890.json', { MyMod: { UI: { k: leaf('Hello', '你好') } } })
+    const rows = []
+    scan.walkEntries(JSON.parse(fs.readFileSync(file, 'utf8')), rows, '1234567890.json')
+    assert.equal(rows[0].group, 'UI', '第二层是界面域')
+    assert.equal(rows[0].mod, 'MyMod', '第一层是模组名')
+    assert.equal(rows[0].key, 'MyMod.UI.k')
   } finally { f.cleanup() }
 })

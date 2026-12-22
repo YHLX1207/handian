@@ -105,7 +105,22 @@ export function walkEntries(
   }
   for (const [k, v] of Object.entries(rec)) {
     if (v && typeof v === 'object') {
-      walkEntries(v, out, file, group || k, [...keyPath, k])
+      /**
+       * 层级约定：`{Mod: {Domain: {Key: {OriginalText, Translated_zh-CN}}}}`。
+       *
+       * `keyPath` 的长度就是**当前节点的深度**：
+       *   · 深度 0 → 模组名（第 1 层，进入后 keyPath=['Mod']）
+       *   · 深度 1 → **界面域**（第 2 层，如 UI / ItemName / Recipes）
+       *   · 深度 2 → 文案 key，再往里就是叶子
+       *
+       * ⚠️ 早先写的是 `group || k` —— 于是**第一层（模组名）就被当成 group**，
+       * 之后所有条目都带着模组名当「界面域」，`hd_modscan` 的域分布、
+       * `hd_prep` 的域提示、`modprofile` 的类型判断全部失真
+       * （实测 3820700754 的 6487 条全被标成 `LivingNPC` 一个域）。
+       * 现在只在**深度 1** 取域，更深处沿用已确定的域。
+       */
+      const nextGroup = keyPath.length === 1 ? k : group
+      walkEntries(v, out, file, nextGroup, [...keyPath, k])
     }
   }
 }
