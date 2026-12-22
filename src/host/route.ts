@@ -4,7 +4,7 @@
  * 为什么需要它
  * ------------
  * Client 插件跑在浏览器里，拿不到 Node 的 SQLite。它必须通过 HTTP 向宿主要数据。
- * KnowHub 也是这条路（`/knowhub/api/*`）。我们挂在 `/handian/api/*`。
+ * 汉典挂在 `/handian/api/*`。
  *
  * 桌面版可能没有 webServer 服务——那就**静默跳过**，不影响工具能力。
  * 面板会显示「宿主未注册路由」而不是假装有数据。
@@ -1367,7 +1367,7 @@ export function buildRoutes(rt: () => Runtime, ctx?: unknown): RouteSpec[] {
       method: 'GET',
       path: '/handian/api/diagnose',
       /**
-       * 聚合诊断（照 KnowHub 的 `/diagnose?section=...`）。
+       * 聚合诊断。
        *
        * 为什么需要：诊断信息原本散在 9 个端点（stats/tasks/storage/llm/backups/
        * rules/modscan/build/export），报障时要让人一个个贴 —— 一条命令拿全更好。
@@ -1451,8 +1451,8 @@ export function buildRoutes(rt: () => Runtime, ctx?: unknown): RouteSpec[] {
 
         // ── workspace（DSH 官方 workspaceRegistry 是否可用）──
         //
-        // 这一段是**为 `projectRoot` 解耦做的前置探测**：KnowHub 靠
-        // `ctx.get('workspaceRegistry')` 问「当前项目在哪」。汉典现在用静态指针，
+        // 这一段是**为 `projectRoot` 解耦做的前置探测**：
+        // `ctx.get('workspaceRegistry')` 用来问「当前项目在哪」。汉典现在用静态指针，
         // 先确认本机 DSH 到底给不给这个服务，再决定要不要接。
         if (pick('workspace')) {
           const info: Record<string, unknown> = {

@@ -102,7 +102,7 @@ test('客户端：通过 slots.inject + slots.register 挂进 slot', async () =>
     },
   })
   const names = calls.filter((c) => c[0] === 'register').map((c) => c[1])
-  // 形态照 DSH 文档 + KnowHub：主面板进 `main`（用 key），侧栏入口进 `sidebar.panellist`。
+  // 形态按 DSH 文档：主面板进 `main`（用 key），侧栏入口进 `sidebar.panellist`。
   // 输入区下方那条回退入口已删——`main` 实测可用后它既多余又位置怪。
   assert.deepEqual(names.sort(), ['main', 'sidebar.panellist'],
     '只应挂 main 与 sidebar.panellist 两处')

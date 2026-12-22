@@ -424,7 +424,7 @@ window.__ModuleLoader__.load({
     /**
      * 样式表。
      *
-     * 参照 **KnowHub** 的设计语言（同一个宿主、同一套主题令牌、实测可用）：
+     * 设计语言：使用 DSH 宿主主题令牌，统一字号、间距与控件形态：
      *   · 基准字 **14px / 行高 1.6** —— 不是 12px，那样整页像密集表格
      *   · **药丸形控件**（14px 圆角 / 28px 高），不是 6px 圆角的小方块
      *   · **整页骨架**：标题 + 页签固定在上，内容区 960px 居中滚动
@@ -464,7 +464,7 @@ window.__ModuleLoader__.load({
         whiteSpace: 'pre-wrap' as const,
       }
       return {
-        // ── 整页骨架（KnowHub 的 page / pageScroll / pageContent 三段式）──
+        // ── 整页骨架：page / pageScroll / pageContent 三段式 ──
         page: {
           width: '100%', minWidth: 0, height: '100%', minHeight: 0,
           display: 'flex', flexDirection: 'column', overflow: 'hidden',
@@ -1058,7 +1058,7 @@ window.__ModuleLoader__.load({
 
     // ── 全局反馈层：toast 浮层 ──────────────────────────────────────
     //
-    // 照 KnowHub 的做法（参数也照抄）：**右下角浮起、自动消失、可手动关闭**。
+    // 交互约定：**右下角浮起、自动消失、可手动关闭**。
     // 它替代的是「常驻灰条」—— 本面板原来就是那样：操作结果挤在标题行，
     // 会被下一条消息覆盖，而且**要切回首页才看得到**。
     //
@@ -1849,7 +1849,7 @@ window.__ModuleLoader__.load({
         /**
          * 页头：左边**标题 + 一行副标题**，右边状态与操作。
          *
-         * 参照 KnowHub 的 `pageHeading`：标题 20px/500、副标题 13px 弱色。
+         * 页头样式：标题 20px/500、副标题 13px 弱色。
          * 之前是一个 `strong` 加几个按钮挤成一行 —— 既没层级也没留白。
          */
         const head = h('div', { key: 'head' },
@@ -1994,7 +1994,7 @@ window.__ModuleLoader__.load({
             /**
              * 知识首页：**搜索 + 一排分类标签 + 列表**。
              *
-             * 参照 KnowHub 的 `filterTabs`：分类全部**横排在一处**成为一排胶囊，
+             * 分类标签全部**横排在一处**成为一排胶囊，
              * 点一下就切；不是纵向折叠卡片 —— 折叠卡片要点开才知道里面有什么，
              * 而且占满整屏，看不出「总共有哪几类」。
              *
@@ -3401,7 +3401,7 @@ window.__ModuleLoader__.load({
         }
 
         // ── 输出 ───────────────────────────────────────────────────
-        // 整页模式用**三段式骨架**（照 KnowHub）：页头固定 → 内容区 960px 居中滚动。
+        // 整页模式用**三段式骨架**：页头固定 → 内容区 960px 居中滚动。
         // 之前所有东西塞在一个带边框的盒子里，长内容只能在盒子里滚，观感像弹窗而非页面。
         const css = h('style', { key: 'hd-css' }, PANEL_CSS)
         const inner = [errLine, confirmLine, content]
@@ -3446,7 +3446,7 @@ window.__ModuleLoader__.load({
       /**
        * 注册 UI。
        *
-       * 形态照 **KnowHub**：
+       * 注册形态：
        *   主面板 → `main` 槽位（`key` + `inject: () => ({})`）
        *   侧栏入口 → `sidebar.panellist`（`id` + `order` + `label`）
        *   外层都用 `ctx.effect` 包住，让注册归插件生命周期管。

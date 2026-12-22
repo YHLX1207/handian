@@ -107,7 +107,7 @@ LLM（模式 A 与知识提炼需要）三个设置键：
 |---|---|
 | `distillBaseURL` | `https://token.sensenova.cn/v1` |
 | `distillModel` | `deepseek-flash` |
-| `distillApiKeyEnv` | `KNOWHUB_SENSENOVA_API_KEY`（环境变量名，不是密钥） |
+| `distillApiKeyEnv` | `HD_SENSENOVA_API_KEY`（环境变量名，不是密钥） |
 
 设置方式：`hd_settings` 工具、面板「设置」页，或 `POST /handian/api/settings`。
 

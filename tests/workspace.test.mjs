@@ -1,7 +1,7 @@
 /**
  * `workspaceRegistry` 接入 + `/diagnose` 聚合端点 的测试。
  *
- * 这两项都是「照 KnowHub 补差距」：
+ * 这两项补齐以下能力：
  *   · `projectRoot` 在**没有位置指针**时回退到 DSH 工作区（`pickWorkspaceRoot`）
  *   · 诊断信息聚合到一个端点，不用逐个贴
  */

@@ -201,7 +201,7 @@ test('插件入口：webServer 缺失时不抛错，工具照常注册', async (
     effect(fn, label) { effects.push(label); return fn() },
   }
   mod.apply(ctx, {})
-  // 汉化专用能力必须在列（这些是 KnowHub 没有的，不能丢）
+  // 汉化专用能力必须在列，不能丢
   for (const must of ['hd_ask', 'hd_get', 'hd_list', 'hd_stats',
                       'hd_prep', 'hd_look', 'hd_scan', 'hd_incremental',
                       'hd_learn', 'hd_review', 'hd_propose']) {

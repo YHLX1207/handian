@@ -5,7 +5,7 @@
  * `{ schema, render }` 的 `output`，`execute(args, exec)` 里拿执行上下文。
  * 只读工具标 `isConcurrencySafe`，让宿主可以并发调用。
  *
- * 汉化专用能力（KnowHub 没有的）都在这里暴露：
+ * 汉化专用能力都在这里暴露：
  *   hd_prep 单文件上下文包 / hd_look 三源对照 / hd_scan 体检 /
  *   hd_incremental 指纹增量 / hd_learn 术语回流
  */
@@ -126,12 +126,12 @@ function num(v: unknown, fallback: number): number {
 }
 
 /**
- * 库外会话的策略（2026-10-29，参照 KnowHub 的组合）。
+ * 库外会话的策略（2026-10-29）。
  *
  * 背景：DSH 的工具是**全局注册**的，别的项目的会话也会看到这 26 个 `hd_*`。
  * 只做注入隔离不够 —— agent 仍可能因为「工具列表里有 hd_ask」去调用、读到汉化知识。
  *
- * 两档（与 KnowHub 的 `knowledge_search` / `knowledge_get` 同构）：
+ * 两档：
  *   - `empty`：读类。库外返回**空结果 + 一行说明**，不报错。
  *     理由：别的项目里误调一次不该抛异常打断它，但也不该拿到内容。
  *   - `deny` ：指名访问 / 有副作用。库外抛 `SCOPE_FORBIDDEN`，与写保护同口径。

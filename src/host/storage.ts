@@ -3,18 +3,16 @@
  *
  * 背景
  * ----
- * Python 版有完整迁移（`hdserver/backup.py`，**已退役归档**），TS 版重写时**漏了**。
- * 这里照着 KnowHub 的 `migrateStorage` 补齐，并采纳它的三处优点：
+ * 提供存储位置迁移，遵循三处原则：
  *   1. dryRun 先量（文件数/字节数），不写任何东西
  *   2. **迁移前强制自动备份**（不管 apply 与否）
- *   3. **迁移后核对业务计数**（不只比文件数）——照 KnowHub 打开目标库核对条数
- * 另加一项它没做的：**记入审核日志**（`action: storage_migrate`）。
+ *   3. **迁移后核对业务计数**（不只比文件数）——打开目标库核对条数
+ * 另加一项：**记入审核日志**（`action: storage_migrate`）。
  *
- * 与 KnowHub 的差异
- * ----------------
- * - 它的目标是「整棵存储树」（db + knowledge-bases/）；汉典搬的是**派生态**
- *   （db + 版本/备份/审核/任务），知识正文 `.md` **一条都不动**（P2 原则）。
- * - 它默认全局位置，汉典默认项目内 —— 见 paths.ts 的说明。
+ * 设计取舍
+ * --------
+ * - 汉典搬的是**派生态**（db + 版本/备份/审核/任务），知识正文 `.md` **一条都不动**（P2 原则）。
+ * - 汉典默认位置在项目内 —— 见 paths.ts 的说明。
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -176,7 +174,7 @@ export function preflight(target: string, paths: Paths): {
   const cur = path.resolve(paths.derivedDir)
 
   chk('目标不是当前位置', t !== cur, t)
-  // ② 不能互相嵌套（照 KnowHub）——嵌套会让复制递归到自己
+  // ② 不能互相嵌套——嵌套会让复制递归到自己
   const a = t.replace(/\\/g, '/').toLowerCase()
   const b = cur.replace(/\\/g, '/').toLowerCase()
   chk('目标与当前位置不互相嵌套',
@@ -190,7 +188,7 @@ export function preflight(target: string, paths: Paths): {
   } catch { /* 读不了当空 */ }
   chk('目标为空或尚不存在', !existsNonEmpty, t)
 
-  // ④ 可写探测（照 KnowHub 的写探针做法）
+  // ④ 可写探测（写探针）
   //    **但不该在 dryRun 时留下目录**：先记下目标原本是否存在，
   //    探测完若本来不存在就删掉我们建的壳。
   //    （实测踩过：preflight 直接 mkdirSync，导致 dryRun 也创建了目标目录，
@@ -558,7 +556,7 @@ export function restoreBackup(
 /**
  * 迁移派生态到新位置。
  *
- * 流程（照 KnowHub，但搬的东西更少）：
+ * 流程：
  *   ① 预检 → ② dryRun 就返回 → ③ **强制备份** → ④ 复制整棵树
  *   → ⑤ **打开目标库核对业务计数** → ⑥ 才写指针 → ⑦ 记审核日志
  *
@@ -582,7 +580,7 @@ export function migrate(
     }
   }
 
-  // ③ 强制自动备份（**不管 apply 与否都做** —— 采纳 KnowHub 的做法）
+  // ③ 强制自动备份（**不管 apply 与否都做**）
   //    ⚠️ 备份写到**旧位置的 backups/** 里。但若 `keepOld===false` 会删掉旧目录，
   //    备份就跟着一起没了 —— 所以下面删旧目录之前必须把备份目录先挪到新位置。
   //    （实测踩过：`opts.keepOld` 未传 → `!undefined === true` → 旧目录被删、备份丢失。）
@@ -597,7 +595,7 @@ export function migrate(
   const skip = new Set<string>([path.resolve(paths.backupsDir)])
   copyTree(paths.derivedDir, pre.target, stats, skip)
 
-  // ⑤ **打开目标库核对业务计数**（照 KnowHub）——这是最重要的一步
+  // ⑤ **打开目标库核对业务计数**——这是最重要的一步
   //
   //    ⚠️ 必须用**独立连接**，不能 `closeDb()` 再 `openDb()`：
   //    `db.ts` 里是进程级单例，那样做会把**调用方手里的连接**一起关掉，
@@ -639,7 +637,7 @@ export function migrate(
     updatedAt: new Date().toISOString(),
   }, null, 2) + '\n', 'utf8')
 
-  // ⑦ 记审核日志（KnowHub 也做；Python 版漏了）
+  // ⑦ 记审核日志
   try {
     tx(db, () => {
       db.prepare(
@@ -714,7 +712,7 @@ export function rollback(paths: Paths): Record<string, unknown> {
  *
  * 为什么需要它：**备份会无限累积**。实测 `backups/` 已占 1,729 KB
  * （整个派生态的 63%），而 `restoreBackup` **每次恢复都新增一份安全备份** ——
- * 恢复几次就翻几倍。KnowHub 有 `pruneBackups`，这边一直缺。
+ * 恢复几次就翻几倍，需要清理备份。
  *
  * 安全约束：
  *   · **永远保留最新那份**（刚做的安全备份不能被自己删掉）

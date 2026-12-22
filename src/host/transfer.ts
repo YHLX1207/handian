@@ -11,7 +11,7 @@
  * - **Markdown 是交换格式**：带 frontmatter，人类可读写、可进 Git（符合 P1）
  * - **导入默认落草稿**：即使文件里写 `status: approved` 也**不绕过审核**（S1 精神）
  * - **同名跳过 + 内容哈希去重**：同 slug 跳过；同正文异 slug 也算重复
- * - **导入有上限**：篇数与字节都限（借 KnowHub），防一次灌爆
+ * - **导入有上限**：篇数与字节都限，防一次灌爆
  * - **导出可整库或单篇**：整库给一个文件，便于进 Git
  */
 import crypto from 'node:crypto'
@@ -156,7 +156,7 @@ interface ParsedItem {
 /**
  * 解析 `<!-- hd:doc ... -->` 格式（本模块自己导出的格式）。
  *
- * 也**兼容 KnowHub 的 `<!-- knowhub:doc -->`** —— 那份导出曾在本项目用过，
+ * 也**兼容旧格式 `<!-- knowhub:doc -->`** —— 那份导出曾在本项目用过，
  * 能读它意味着老资料不必重转。
  */
 export function parseMdExport(text: string): ParsedItem[] {
@@ -276,7 +276,7 @@ export interface ImportResult {
 }
 
 /**
- * 导入检查限制（借 KnowHub 的「单次最多 200 篇 / 2 MB」）。
+ * 导入检查限制（单次最多 200 篇 / 2 MB）。
  *
  * **不是为了性能，是为了安全**：一次灌进来的东西如果全是错的，
  * 清理的代价比一条条导大得多。
@@ -306,9 +306,9 @@ export function checkLimits(db: Db, text: string, items: number): { ok: boolean;
  * 导入 Markdown / JSON。
  *
  * **默认落草稿**（`statusAsIs: false`）：即使文件里写 `status: approved`
- * 也不绕过审核 —— 这正是 KnowHub 强调的那条安全规则，汉典照做。
+ * 也不绕过审核 —— 这是必须坚持的安全规则。
  *
- * 去重两道（借 KnowHub 的「按哈希合并」）：
+ * 去重两道（按哈希合并）：
  *   1. 同 slug → 跳过
  *   2. 同正文哈希 → 跳过并说明撞了哪一篇
  */
