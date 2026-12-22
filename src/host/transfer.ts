@@ -153,15 +153,10 @@ interface ParsedItem {
   sources: Source[]
 }
 
-/**
- * 解析 `<!-- hd:doc ... -->` 格式（本模块自己导出的格式）。
- *
- * 也**兼容旧格式 `<!-- knowhub:doc -->`** —— 那份导出曾在本项目用过，
- * 能读它意味着老资料不必重转。
- */
+/** 解析 `<!-- hd:doc ... -->` 格式（本模块自己导出的格式）。 */
 export function parseMdExport(text: string): ParsedItem[] {
   const out: ParsedItem[] = []
-  const re = /<!--\s*(?:hd|knowhub):doc\s*([\s\S]*?)-->/gi
+  const re = /<!--\s*hd:doc\s*([\s\S]*?)-->/gi
   let m: RegExpExecArray | null
   const marks: Array<{ fm: string; start: number }> = []
   while ((m = re.exec(text)) !== null) {
@@ -260,7 +255,7 @@ export function parsePlainMd(text: string): ParsedItem[] {
 
 /** 自动判断格式并解析。 */
 export function parseAny(text: string): ParsedItem[] {
-  if (/<!--\s*(?:hd|knowhub):doc/i.test(text)) return parseMdExport(text)
+  if (/<!--\s*hd:doc/i.test(text)) return parseMdExport(text)
   return parsePlainMd(text)
 }
 

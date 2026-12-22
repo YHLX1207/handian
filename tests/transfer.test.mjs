@@ -352,13 +352,13 @@ test('导入：force 绕过上限', () => {
   } finally { c.cleanup() }
 })
 
-test('导入：兼容旧版 <!-- knowhub:doc --> 格式', () => {
+test('导入：解析 <!-- hd:doc --> 导出格式', () => {
   const c = fresh()
   try {
-    const text = '<!-- knowhub:doc\nid: "d1"\ntitle: "旧版卡片"\nkind: "convention"\nstatus: "draft"\n-->\n\n正文内容'
+    const text = '<!-- hd:doc\nid: "d1"\ntitle: "导出卡片"\nkind: "convention"\nstatus: "draft"\n-->\n\n正文内容'
     const items = T.parseAny(text)
-    assert.equal(items.length, 1, '应能读旧版导出格式')
-    assert.equal(items[0].title, '旧版卡片')
+    assert.equal(items.length, 1, '应能读导出格式')
+    assert.equal(items[0].title, '导出卡片')
   } finally { c.cleanup() }
 })
 
