@@ -137,9 +137,17 @@ test('B1 prep：原版语料里查不到的英文不再是空数组', () => {
     fs.writeFileSync(file, JSON.stringify({
       M: { ItemName: { k1: { OriginalText: 'Zzz Nonexistent Mod Item 9000', 'Translated_zh-CN': '某物' } } },
     }), 'utf8')
+    // 回归：档案正文只是举例提到别的 mod 名，不应被当成本模组档案
+    fs.mkdirSync(path.join(c.root, '40_模组档案'), { recursive: true })
+    fs.writeFileSync(
+      path.join(c.root, '40_模组档案', 'Other.md'),
+      '---\nstatus: approved\n---\n# Other\n\n正文举例提到 m，但这不是本模组的档案。\n',
+      'utf8',
+    )
     const pack = prep.buildPrep(c.paths, path.join('已上传', 'm.json'))
     assert.ok(pack.vanilla.length > 0, '**必须产出条目**（早先循环里一次 push 都没有，恒空）')
     assert.ok(pack.vanilla.some((v) => v.en === 'Zzz Nonexistent Mod Item 9000'))
+    assert.equal(pack.profiles.length, 0, '正文偶然提到 mod 名不应命中档案')
   } finally { c.cleanup() }
 })
 
