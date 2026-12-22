@@ -35,7 +35,7 @@ export interface PrepPack {
     path: string
     terms: Array<{ en: string; zh: string }>
     pits: string[]
-    /** 「核心设定」推断 —— LLM 起草稿的主体内容（手工档案也可能有）。 */
+    /** 「核心设定」推断 —— 初稿档案的主体内容（手工档案也可能有）。 */
     context: string[]
     /** 「待确认」 —— 起草稿里模型自述不知道的部分，翻译时要留意。 */
     unknowns: string[]
@@ -85,7 +85,7 @@ function readProfiles(p: Paths, modName: string): PrepPack['profiles'] {
     const full = path.join(dir, f)
     const text = fs.readFileSync(full, 'utf8')
     // 2026-10-30：草稿档案（status: draft）不是权威上下文，**不进 prep**。
-    // 起因：48 篇 LLM 起草稿曾被当档案注入，且草稿里的「NPC Crew=NPC班组」与已批准知识冲突。
+    // 起因：48 篇历史初稿曾被当档案注入，且草稿里的「NPC Crew=NPC班组」与已批准知识冲突。
     // 草稿只有转正（status: approved）后才参与上下文；未核对的内容不该影响翻译。
     const fm = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)
     if (fm && /^\s*status:\s*draft\s*$/m.test(fm[1]!)) continue
@@ -124,7 +124,7 @@ function readProfiles(p: Paths, modName: string): PrepPack['profiles'] {
       if (li) pits.push(li[1]!.trim())
     }
 
-    // 2026-10-29：LLM 起草稿的术语是**表格**，核心设定/待确认是独立小节。
+    // 2026-10-29：初稿档案的术语是**表格**，核心设定/待确认是独立小节。
     // 之前只认 `- en=zh` 行和「已知坑」，于是起草稿写进档案后在 prep 里是**空的**。
     const context: string[] = []
     const unknowns: string[] = []

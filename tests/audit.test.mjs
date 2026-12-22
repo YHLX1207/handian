@@ -141,7 +141,6 @@ test('bug2：路由也认 reset', async () => {
 
 test('清理：4 个未使用的 import 已移除', () => {
   const cases = [
-    ['distill.ts', 'createRequire'],
     ['docvers.ts', 'diffLineCount'],
     ['review.ts', 'getSetting'],
   ]
@@ -562,7 +561,7 @@ test('⑤ import：支持 mode=files（按磁盘 .md 重建索引 —— 早先�
 test('④ 内部辅助：7 个纯自用函数**不再 export**（避免误当对外 API）', async () => {
   const cases = [
     ['changes.js', 'hashFile'], ['changes.js', 'loadState'],
-    ['distill.js', 'resolveKey'], ['incremental.js', 'itemIdentity'],
+    ['incremental.js', 'itemIdentity'],
     ['kbs.js', 'defaultRegistry'], ['kbs.js', 'docsAt'], ['docvers.js', 'getVersion'],
   ]
   for (const [f, name] of cases) {

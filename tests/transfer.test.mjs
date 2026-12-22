@@ -60,7 +60,6 @@ test('设置：首次读取给出默认值', () => {
     assert.equal(s.injectEnabled, true)
     assert.equal(s.injectMaxChars, 900)
     assert.equal(s.injectMaxTitles, 6)
-    assert.equal(s.distillEnabled, false, '提炼默认关')
   } finally { c.cleanup() }
 })
 

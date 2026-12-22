@@ -42,11 +42,6 @@ import {
   stats as kbsStats,
 } from './kbs.ts'
 import {
-  run as distillRun,
-  runs as distillRuns,
-  stats as distillStats,
-} from './distill.ts'
-import {
   describe as describeSettings,
   read as readSettings,
   reset as resetSettings,
@@ -62,18 +57,8 @@ import {
 import fs from 'node:fs'
 import path from 'node:path'
 import { resetRuntime, type Runtime } from './index.ts'
-import {
-  draftProfile as modDraftProfile,
-  draftable as modDraftable,
-  diffVersions as modDiffVersions,
-  reviewUpgrade as modReviewUpgrade,
-} from './moddraft.ts'
+import { diffVersions as modDiffVersions } from './moddiff.ts'
 import { renderRules, rulesTable } from './rules.ts'
-import {
-  listCalls as llmListCalls,
-  renderUsage as llmRenderUsage,
-  usageStats as llmUsageStats,
-} from './llm.ts'
 import {
   scanAll,
   scanFile,
@@ -128,7 +113,7 @@ function num(v: unknown, fallback: number): number {
 /**
  * 库外会话的策略（2026-10-29）。
  *
- * 背景：DSH 的工具是**全局注册**的，别的项目的会话也会看到这 26 个 `hd_*`。
+ * 背景：DSH 的工具是**全局注册**的，别的项目的会话也会看到这 25 个 `hd_*`。
  * 只做注入隔离不够 —— agent 仍可能因为「工具列表里有 hd_ask」去调用、读到汉化知识。
  *
  * 两档：
@@ -147,14 +132,13 @@ const OUTSIDE_POLICY: Record<string, 'empty' | 'deny'> = {
   hd_stats: 'empty',
   hd_rules: 'empty',
   hd_modscan: 'empty',
-  hd_llm: 'empty',
   hd_tasks: 'empty',
   hd_changes: 'empty',
   hd_versions: 'empty',
   hd_review: 'empty',
   hd_export: 'empty',
   // 其余一律 deny（hd_get / hd_prep / hd_propose / hd_incremental /
-  // hd_learn / hd_moddraft / hd_distill / hd_feedback / hd_conflict /
+  // hd_learn / hd_moddiff / hd_feedback / hd_conflict /
   // hd_kb / hd_settings / hd_backup / hd_import …）
 }
 
@@ -168,7 +152,7 @@ export function registerTools(
   runtime: () => Runtime,
 ): void {
   /**
-   * 包一层作用域拦截。放在 `reg` 里统一做，避免 26 个工具各写一遍
+   * 包一层作用域拦截。放在 `reg` 里统一做，避免每个工具各写一遍
    * （漏一个就是一处越界）。
    *
    * ⚠️ **只在拿得到会话 cwd 时才拦**。拿不到 cwd 有两种可能：
@@ -214,7 +198,7 @@ export function registerTools(
    * `when` 是宿主的逐步骤激活条件（`@deepseek-ai/dsh-tools` 的
    * `ToolRegistrationOptions.when`）：返回 false 时该工具
    * **既不进入工具声明，也不参与分派**。于是未 `/hd` 的会话里，
-   * 这 26 个工具对模型完全不存在 —— 不占 token、不进缓存前缀。
+   * 这些工具对模型完全不存在 —— 不占 token、不进缓存前缀。
    *
    * 状态来自会话日志折叠（见 `activation.ts`），所以重启/恢复后依然正确。
    * 直接调 `execute()`（测试、脚本、路由）不经过 `when`，行为不变。
@@ -543,105 +527,6 @@ export function registerTools(
     },
   })
 
-  // ── 模组档案起草 / 升级复核（LLM，只出候选）─────────────────────
-  reg({
-    name: 'hd_moddraft',
-    description:
-      '给空骨架的模组档案**起草**「核心设定」初稿，或**复核模组升级**后旧译文是否仍适用。' +
-      '两者都**只产出审核候选**，不写库。' +
-      '起草时**不提供模组名**（给了名字模型会按名字编剧情），只喂 key + 原文；' +
-      '输出强制分三栏，unknown（模型明确说不知道的）会原样保留 —— 那正是要你补的部分。',
-    parameters: {
-      type: 'object',
-      additionalProperties: false,
-      properties: {
-        action: {
-          type: 'string',
-          description: 'list（可起草的文件）/ draft（起草）/ diff（版本对比，纯事实）/ recheck（升级复核）',
-        },
-        file: { type: 'string', description: 'draft 时的待处理文件名' },
-        old: { type: 'string', description: 'diff / recheck 的旧版本文件名' },
-        new: { type: 'string', description: 'diff / recheck 的新版本文件名' },
-        dryRun: { type: 'boolean', description: '只看提示词/差异，不调模型' },
-        force: { type: 'boolean', description: 'draft 时强制重做（默认已有待审/已批准候选就跳过，幂等）' },
-      },
-    },
-    output: OUTPUT,
-    async execute(args) {
-      const rt = runtime()
-      const act = str(args.action) || 'list'
-      const dir = modSourceDir(rt.paths)
-      const full = (f: string): string => (path.isAbsolute(f) ? f : path.join(dir, f))
-      try {
-        if (act === 'list') return { ok: true, files: modDraftable(rt.paths) }
-        if (act === 'diff') {
-          const o = str(args.old); const n = str(args.new)
-          if (!o || !n) return { ok: false, error: 'diff 需要 old 与 new' }
-          return { ok: true, ...modDiffVersions(full(o), full(n)) }
-        }
-        if (act === 'draft') {
-          const f = str(args.file)
-          if (!f) return { ok: false, error: 'draft 需要 file' }
-          return {
-            ok: true,
-            ...(await modDraftProfile(rt.db, rt.paths, f, {
-              dryRun: args.dryRun === true, actor: 'agent', force: args.force === true,
-            })),
-          }
-        }
-        if (act === 'recheck') {
-          const o = str(args.old); const n = str(args.new)
-          if (!o || !n) return { ok: false, error: 'recheck 需要 old 与 new' }
-          return {
-            ok: true,
-            ...(await modReviewUpgrade(rt.db, rt.paths, o, n, {
-              dryRun: args.dryRun === true, actor: 'agent',
-            })),
-          }
-        }
-        return { ok: false, error: `未知 action：${act}` }
-      } catch (e) {
-        return {
-          ok: false,
-          error: {
-            code: (e as { code?: string }).code ?? 'MODDRAFT_FAILED',
-            message: (e as Error).message,
-          },
-        }
-      }
-    },
-  })
-
-  // ── LLM 用量记账 ─────────────────────────────────────────────────
-  reg({
-    name: 'hd_llm',
-    description:
-      '查看 LLM 调用记账：总次数、成功/失败、**token 合计**、按来源（提炼/起草/复核）' +
-      '与按模型分组、最近调用明细。用于判断「这个功能花了多少额度、值不值得继续开」。' +
-      '上游若不返回 token 数会记 0 但**调用本身仍被记下**（失败的那次也记）。',
-    parameters: {
-      type: 'object',
-      additionalProperties: false,
-      properties: {
-        limit: { type: 'number', description: '最近调用返回几条，默认 20' },
-        text: { type: 'boolean', description: '同时返回可读文本' },
-      },
-    },
-    isConcurrencySafe: () => true,
-    output: OUTPUT,
-    async execute(args) {
-      const rt = runtime()
-      const rows = llmListCalls(rt.db, num(args.limit, 20))
-      const stats = llmUsageStats(rt.db)
-      return {
-        ok: true,
-        stats,
-        recent: rows,
-        ...(args.text === true ? { rendered: llmRenderUsage(rt.db) } : {}),
-      }
-    },
-  })
-
   // ── 检查器 ↔ 规范对照 ────────────────────────────────────────────
   reg({
     name: 'hd_rules',
@@ -738,6 +623,39 @@ export function registerTools(
     },
   })
 
+  // ── 模组升级：纯事实对比（不调模型）──────────────────────────────
+  reg({
+    name: 'hd_moddiff',
+    description:
+      '对比同一模组的两个版本，列出**英文原文变了的 key**（带旧译文）、新增 key、删除 key。' +
+      '全是事实计算，不调用任何模型；「旧译文是否仍适用」由当前会话 agent 或人判断。' +
+      '参数是文件名（相对待处理/新译、待处理/回流等源目录）或绝对路径。',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        old: { type: 'string', description: '旧版本文件名或路径' },
+        new: { type: 'string', description: '新版本文件名或路径' },
+      },
+      required: ['old', 'new'],
+    },
+    isConcurrencySafe: () => true,
+    output: OUTPUT,
+    async execute(args) {
+      const rt = runtime()
+      const o = str(args.old)
+      const n = str(args.new)
+      if (!o || !n) return { ok: false, error: '需要 old 与 new' }
+      const dir = modSourceDir(rt.paths)
+      const full = (f: string): string => (path.isAbsolute(f) ? f : path.join(dir, f))
+      try {
+        return { ok: true, ...modDiffVersions(full(o), full(n)) }
+      } catch (e) {
+        return { ok: false, error: { code: 'MODDIFF_FAILED', message: (e as Error).message } }
+      }
+    },
+  })
+
   // ── 多知识库 ─────────────────────────────────────────────────────
   reg({
     name: 'hd_kb',
@@ -787,49 +705,6 @@ export function registerTools(
         return { ok: true, kbs: kbsList(rt.paths), stats: kbsStats(rt.paths, rt.db) }
       } catch (e) {
         return { ok: false, error: (e as Error).message, code: 'KBS_INVALID' }
-      }
-    },
-  })
-
-  // ── 自动提炼 ─────────────────────────────────────────────────────
-  reg({
-    name: 'hd_distill',
-    description:
-      '把一段会话/笔记提炼成**审核候选**（要模型；设置里 distillEnabled 默认关）。' +
-      '**只产出候选，绝不直接入库**（S1）。dryRun 可先看将要用的提示。',
-    parameters: {
-      type: 'object',
-      additionalProperties: false,
-      properties: {
-        text: { type: 'string', description: '要提炼的文本' },
-        source: { type: 'string', description: '来源标注（写进候选理由）' },
-        dryRun: { type: 'boolean', description: '只看提示、不调模型' },
-        view: { type: 'boolean', description: '只看统计与历史运行记录' },
-      },
-    },
-    output: OUTPUT,
-    async execute(args) {
-      const rt = runtime()
-      if (args.view === true || !args.text) {
-        return { ok: true, stats: distillStats(rt.paths, rt.db), runs: distillRuns(rt.paths, 20) }
-      }
-      const text = str(args.text)
-      if (!text.trim()) {
-        return { ok: false, error: '缺少 text（或加 view:true 只看统计）' }
-      }
-      try {
-        const out = await distillRun(rt.db, rt.paths, text, {
-          source: str(args.source) || 'agent',
-          dryRun: args.dryRun === true,
-          actor: 'agent',
-        })
-        return { ok: true, ...out }
-      } catch (e) {
-        return {
-          ok: false,
-          error: { code: 'DISTILL_FAILED', message: (e as Error).message },
-          runs: distillRuns(rt.paths, 5),
-        }
       }
     },
   })
@@ -1413,7 +1288,7 @@ export function registerTools(
              * 「批准」这个动作本身就是人工确认，文档没理由还是草稿。
              *
              * 注意：**模组档案的 `status: 'draft'` 是另一回事**
-             * （`moddraft.ts` 起草的初稿，批准后也要保持 draft 等人补核心设定），
+ * （历史草稿若保留为 draft，批准后也要保持 draft 等人补核心设定），
              * 那里必须保留，不要一起删。
              */
             sources,
@@ -1440,17 +1315,15 @@ export function registerTools(
    *   · 默认 `dryRun: true`（预演），要显式传 `dryRun: false` 才落盘
    *   · 只写 `待审查`（`胡化成果/待审查`），`待上传`/`已上传` 永不动
    *   · 落盘前必须过 `check.py`，跑不过就整批不写
-   *   · 不调 LLM 也能产生价值（机械格式修正 + TM 复用）
+   *   · 纯确定性：机械格式修正 + TM 复用 + 门禁；不生成语义译文
    */
   reg({
     name: 'hd_auto',
     description:
       '自动汉化流水线：对**一个文件**依次跑 翻译记忆复用 → 机械格式修正 → ' +
-      '（可选）LLM 起草 → 不变量门禁 → check.py 复检，产出一份体检护照。' +
+      '不变量门禁 → check.py 复检，产出一份体检护照。' +
       '**默认预演不写盘**；`dryRun:false` 才写入 `待审查`（不动 待上传/已上传）。' +
-      '不传 `useLlm` 时是纯确定性模式，零 token。' +
-      '**定位：生产翻译与语义判断由当前会话 agent 负责；`useLlm=true` 只适合低风险草稿，' +
-      '不应作为正式译文来源。**',
+      '**定位：确定性预处理；空缺译文与语义判断仍由当前会话 agent 或人负责。**',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -1463,17 +1336,9 @@ export function registerTools(
           type: 'boolean',
           description: '预演（默认 true）。false 才写入 待审查',
         },
-        useLlm: {
-          type: 'boolean',
-          description: '是否调用模型起草空缺条目（默认 false，纯确定性）',
-        },
         polish: {
           type: 'boolean',
           description: '是否对已有译文做语感检查并给出候选（默认 true，只报不改）',
-        },
-        tokenBudget: {
-          type: 'number',
-          description: '单文件 token 预算上限（默认 200000），超了停手不硬冲',
         },
         targetDir: {
           type: 'string',
@@ -1509,19 +1374,15 @@ export function registerTools(
       }
 
       try {
-        const { runAuto, llmFromSettings } = await import('./automode.ts')
-        const llm = llmFromSettings((k) => String(readSettings(rt.db)[k as never] ?? ''))
+        const { runAuto } = await import('./automode.ts')
         const r = await runAuto(
           rt.paths,
           {
             file: str(args.file),
             dryRun: args.dryRun !== false,
-            useLlm: args.useLlm === true,
-            tokenBudget: num(args.tokenBudget, 200_000),
             polish: args.polish !== false,
             targetDir,
           },
-          args.useLlm === true ? llm : null,
         )
         return {
           ok: r.ok,
@@ -1537,8 +1398,6 @@ export function registerTools(
             style: r.passport.style,
             checkOk: r.passport.checkOk,
             checkDetail: r.passport.checkDetail,
-            modelCalls: r.passport.modelCalls,
-            tokens: r.passport.usage.totalTokens,
           },
           text: r.text,
         }

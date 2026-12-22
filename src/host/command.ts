@@ -27,12 +27,9 @@ import {
   type WorkScope,
 } from './activation.ts'
 import { runAuto } from './automode.ts'
-import type { LlmConfig } from './translator.ts'
 
 export interface CommandDeps {
   paths: () => Paths
-  /** 取 LLM 配置；没配就返回 null */
-  llm?: () => LlmConfig | null
   log?: (m: string) => void
 }
 
@@ -78,7 +75,6 @@ export interface ParsedCommand {
   text?: string
   /** quick：目标与写入开关 */
   file?: string
-  useLlm?: boolean
   write?: boolean
   /** task 的范围（由路径决定） */
   scope?: WorkScope
@@ -102,7 +98,7 @@ export function parseCommandInput(rawInput: string, projectRoot = '', cwd = ''):
     const trimmed = write ? rest.replace(/\s(写入|write)\s*$/, '').trim() : rest
     const file = cleanPath(trimmed)
     if (!file) return { kind: 'quick', error: '「快速」要跟一个文件路径' }
-    return { kind: 'quick', file, useLlm: false, write }
+    return { kind: 'quick', file, write }
   }
 
   // 其余当任务：若开头是路径/维护词，记录范围；否则是自然语言任务。
@@ -298,15 +294,14 @@ export function registerHandianCommand(hostCtx: unknown, deps: CommandDeps): voi
                 if (!exists) return { kind: 'error', text: `路径不存在：${abs}` }
                 const out = await runAuto(
                   p,
-                  { file: abs, dryRun: !parsed.write, useLlm: false },
-                  null,
+                  { file: abs, dryRun: !parsed.write },
                 )
                 const body = out.text.length > 6000
                   ? out.text.slice(0, 6000) + '\n…（已截断）'
                   : out.text
                 return {
                   kind: 'success',
-                  text: (parsed.write ? '已写入 待审查（未用模型）。\n\n' : '预演，未写盘（未用模型）。\n\n') + body,
+                  text: (parsed.write ? '已写入 待审查。\n\n' : '预演，未写盘。\n\n') + body,
                 }
               }
 

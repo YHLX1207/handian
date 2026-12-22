@@ -74,22 +74,6 @@ export const SCHEMA: Record<string, {
     desc: '一次导入的字节上限',
   },
 
-  // ── 提炼 ──
-  distillEnabled: { type: 'bool', def: 'false', desc: '自动提炼（默认关闭）' },
-  distillBaseURL: {
-    type: 'str', def: 'https://token.sensenova.cn/v1',
-    desc: '提炼用的 OpenAI 兼容端点',
-  },
-  distillModel: { type: 'str', def: 'deepseek-flash', desc: '首选模型' },
-  distillApiKeyEnv: {
-    type: 'str', def: 'HD_SENSENOVA_API_KEY',
-    desc: '从哪个环境变量或凭据库取密钥',
-  },
-  distillMinChars: {
-    type: 'int', def: '200', min: 50, max: 20000,
-    desc: '低于此长度的文本不提炼',
-  },
-  distillMaxItems: { type: 'int', def: '5', min: 1, max: 20, desc: '一次最多提炼几条' },
 }
 
 /** 设置项名列表。 */
@@ -125,12 +109,6 @@ export function read(db: Db): {
   scanDetailLimit: number
   importMaxDocs: number
   importMaxBytes: number
-  distillEnabled: boolean
-  distillBaseURL: string
-  distillModel: string
-  distillApiKeyEnv: string
-  distillMinChars: number
-  distillMaxItems: number
 } {
   const raw = allSettings(db, defaults())
   const bool = (k: string): boolean => String(raw[k]).toLowerCase() === 'true'
@@ -161,12 +139,6 @@ export function read(db: Db): {
     scanDetailLimit: int('scanDetailLimit'),
     importMaxDocs: int('importMaxDocs'),
     importMaxBytes: int('importMaxBytes'),
-    distillEnabled: bool('distillEnabled'),
-    distillBaseURL: str('distillBaseURL'),
-    distillModel: str('distillModel'),
-    distillApiKeyEnv: str('distillApiKeyEnv'),
-    distillMinChars: int('distillMinChars'),
-    distillMaxItems: int('distillMaxItems'),
   }
 }
 

@@ -3,7 +3,7 @@
  *
  * 这是「几乎全自动」的那一层。它把前面几个模块串成一条**有状态、可回滚**的链：
  *
- *   接单 → TM 复用 → 术语/档案取上下文 → LLM 起草 → 不变量门禁
+ *   接单 → TM 复用 → 术语/档案取上下文 → 不变量门禁
  *        → 补丁裁决 → 应用(内存) → check.py 复检 → 单调改进 → 落盘 → 护照
  *
  * 三条不可协商的原则
@@ -26,10 +26,6 @@ import {
   vetPatches, applyPatches, renderPatches,
   type Patch, type Unit,
 } from './patch.ts'
-import {
-  chunk, mergeBatches, translateBatch,
-  type BatchResult, type LlmConfig, type TransUnit,
-} from './translator.ts'
 
 /** 一句「别做」的清单——写进护照，用户一眼知道自动流程动了什么、没动什么。 */
 export const SAFETY = [
@@ -46,11 +42,7 @@ export interface AutoOpts {
   file: string
   /** 干跑：完整跑一遍但不写盘（默认 true，与项目「先预演」习惯一致） */
   dryRun?: boolean
-  /** 是否允许调用 LLM（默认 false，纯确定性也能产出很多价值） */
-  useLlm?: boolean
-  /** 单文件 token 预算（超了就停，不硬冲） */
-  tokenBudget?: number
-  /** 是否做语感检查（默认 true；只报不改，不调用 LLM） */
+  /** 是否做语感检查（默认 true；只报不改） */
   polish?: boolean
   /** 允许写哪个目录（默认按输入车道写入 待审查/新译 或 待审查/回流） */
   targetDir?: string
@@ -59,11 +51,10 @@ export interface AutoOpts {
 /** 单条在流水线里的去向。 */
 export type Disposition =
   | 'tm-hit'        // 翻译记忆命中，直接复用
-  | 'llm-drafted'   // 模型起草
   | 'kept'          // 已有译文且不变量通过，保持
   | 'fixed'         // 应用了补丁
   | 'blocked'       // 不变量/规则拦截，转人工
-  | 'llm-failed'    // 模型没给出这一条
+  | 'unfilled'      // 空缺且无 TM 可用，留待人工或会话 agent 补译
 
 export interface UnitResult {
   key: string
@@ -87,17 +78,6 @@ export interface Passport {
   blocked: number
   invariants: ReturnType<typeof summarize>
   style: ReturnType<typeof summarizeStyle>
-  usage: {
-    promptTokens: number
-    completionTokens: number
-    totalTokens: number
-    /** 命中提示缓存的输入 token */
-    cacheHitTokens: number
-    /** 未命中的输入 token */
-    cacheMissTokens: number
-    elapsedMs: number
-  }
-  modelCalls: number
   /** check.py 的结果（null 表示没跑成） */
   checkOk: boolean | null
   checkDetail: string
@@ -527,11 +507,6 @@ export function renderPassport(pass: Passport): string {
     `| 不变量 | 拦截 ${pass.invariants.blocked} ｜ 告警 ${pass.invariants.warned} ｜ 干净 ${pass.invariants.clean} |`,
     `| 语感 | 有疑点 ${pass.style.flagged} / ${pass.style.total} |`,
     `| check.py | ${pass.checkOk === null ? '⚠ 未跑成' : pass.checkOk ? '通过' : '未通过'}（${pass.checkDetail}） |`,
-    `| 模型调用 | ${pass.modelCalls} 次 ｜ ${pass.usage.totalTokens} token ｜ ${(pass.usage.elapsedMs / 1000).toFixed(1)}s |`,
-    `| 缓存 | 命中 ${pass.usage.cacheHitTokens} / 未命中 ${pass.usage.cacheMissTokens}` +
-      (pass.usage.cacheHitTokens + pass.usage.cacheMissTokens > 0
-        ? `（命中率 ${(pass.usage.cacheHitTokens / (pass.usage.cacheHitTokens + pass.usage.cacheMissTokens) * 100).toFixed(1)}%）`
-        : '（上游未返回缓存数据）') + ' |',
     '',
     '## 安全边界（本次运行遵守）',
     '',
@@ -549,7 +524,7 @@ export function renderPassport(pass: Passport): string {
     L.push('## 语感明细', '', '```', pass.styleDetail, '```', '')
   }
 
-  const blocked = pass.units.filter((u) => u.disposition === 'blocked' || u.disposition === 'llm-failed')
+  const blocked = pass.units.filter((u) => u.disposition === 'blocked' || u.disposition === 'unfilled')
   if (blocked.length) {
     L.push('## 转人工', '', '| key | 原因 |', '|---|---|')
     for (const u of blocked.slice(0, 60)) {
@@ -571,18 +546,14 @@ export function renderPassport(pass: Passport): string {
 /**
  * 主流程。
  *
- * 注意签名：**同步函数里不允许有 await 之外的东西**。LLM 调用是异步的，
- * 所以这里返回 Promise。但「不调 LLM」的路径（dryRun 且 useLlm=false）
- * 是纯同步计算，可以快速跑完全库。
+ * 纯确定性：TM 复用 + 机械格式修正 + 不变量 + check.py。
+ * 缺口与需要语义判断的条目不猜，记进护照转人工 / 当前会话 agent。
  */
 export async function runAuto(
   p: Paths,
   opts: AutoOpts,
-  llm: LlmConfig | null,
   deps: {
     /** 供测试注入 */
-    fetchImpl?: typeof fetch
-    /** 供测试注入：跳过 check.py */
     skipCheck?: boolean
     now?: () => string
   } = {},
@@ -653,12 +624,6 @@ export async function runAuto(
     stillEmpty.push(u)
   }
 
-  // ── 起草：LLM ─────────────────────────────────────────────
-  const usage = {
-    promptTokens: 0, completionTokens: 0, totalTokens: 0,
-    cacheHitTokens: 0, cacheMissTokens: 0, elapsedMs: 0,
-  }
-  let modelCalls = 0
   let patchesText = ''
 
   /**
@@ -725,54 +690,14 @@ export async function runAuto(
     })
   }
 
-  if (opts.useLlm && llm && stillEmpty.length) {
-    const budget = opts.tokenBudget ?? 200_000
-    const batches = chunk(stillEmpty.map((u) => ({
-      key: u.key, en: u.en, group: groups.get(u.key),
-    } as TransUnit)))
-    const batchResults: BatchResult[] = []
-    for (const b of batches) {
-      if (usage.totalTokens >= budget) {
-        for (const u of b) r_note(results, u.key, '超出 token 预算，未翻译')
-        continue
-      }
-      const r = await translateBatch(b, llm, { fetchImpl: deps.fetchImpl })
-      modelCalls++
-      batchResults.push(r)
-      usage.promptTokens += r.usage.promptTokens
-      usage.completionTokens += r.usage.completionTokens
-      usage.totalTokens += r.usage.totalTokens
-      usage.cacheHitTokens += r.usage.cacheHitTokens
-      usage.cacheMissTokens += r.usage.cacheMissTokens
-      usage.elapsedMs += r.usage.elapsedMs
-    }
-    const merged = mergeBatches(batchResults)
-    const byKey = new Map(merged.translated.map((t) => [t.key, t.zh]))
+  if (stillEmpty.length) {
     for (const u of stillEmpty) {
-      const zh = byKey.get(u.key)
-      if (!zh) {
-        r_note(results, u.key, merged.errors[0] ?? '模型未返回该条')
-        continue
-      }
-      const inv = checkInvariants(u.en, zh, { key: u.key })
-      const r = results.get(u.key)!
-      if (inv.blocked) {
-        r.disposition = 'blocked'
-        r.note = `模型译文违反不变量：${inv.violations.find((v) => v.severity === 'error')?.message ?? ''}`
-        continue
-      }
-      r.zh = zh
-      r.disposition = 'llm-drafted'
-      filled++
-    }
-  } else if (stillEmpty.length) {
-    for (const u of stillEmpty) {
-      r_note(results, u.key, opts.useLlm ? '未配置 LLM' : '未启用 LLM（确定性模式）')
+      r_note(results, u.key, '空缺且无翻译记忆可用；不自动生成，交由人工或当前会话 agent 补译')
     }
   }
 
   // ── 应用（内存）────────────────────────────────────────────
-  // 把 LLM/TM 得到的译文、以及机械格式修正，统一走 patch 引擎——
+  // 把 TM 得到的译文、以及机械格式修正，统一走 patch 引擎——
   // 这样「怎么改」只有一条路径，审计与回滚也只需要守一处。
   const proposed: Patch[] = [...mechanical]
   for (const u of units) {
@@ -780,10 +705,10 @@ export async function runAuto(
     if (!(u.zh ?? '').trim() && r.zh && r.zh !== u.zh) {
       proposed.push({
         key: u.key, old: u.zh ?? '', new: r.zh,
-        reason: r.disposition === 'tm-hit' ? '翻译记忆精确命中' : '模型起草',
-        evidence: r.disposition === 'tm-hit' ? '本项目既有译文（精确匹配）' : 'LLM 起草 + 不变量通过',
+        reason: '翻译记忆精确命中',
+        evidence: '本项目既有译文（精确匹配）',
         kind: 'semantic',
-        confidence: r.disposition === 'tm-hit' ? 'high' : 'medium',
+        confidence: 'high',
       })
     }
   }
@@ -815,7 +740,7 @@ export async function runAuto(
     const r = results.get(k)
     if (r) {
       // 原本有译文、只是被机械修正的，标 fixed；原本为空的标 fixed 也行，
-      // 但保留 tm-hit / llm-drafted 的来历更有信息量。
+    // 但保留 tm-hit 的来历更有信息量。
       if (r.disposition === 'kept') {
         r.disposition = 'fixed'
         r.note = '机械格式修正'
@@ -889,11 +814,9 @@ export async function runAuto(
     empty: units.filter((u) => !(u.zh ?? '').trim()).length,
     filled,
     fixed: applied.changed.length,
-    blocked: unitResults.filter((u) => u.disposition === 'blocked' || u.disposition === 'llm-failed').length,
+    blocked: unitResults.filter((u) => u.disposition === 'blocked' || u.disposition === 'unfilled').length,
     invariants: invSum,
     style: styleSum,
-    usage,
-    modelCalls,
     checkOk,
     checkDetail,
     written,
@@ -917,7 +840,7 @@ function r_note(results: Map<string, UnitResult>, key: string, note: string): vo
   if (!r) return
   r.note = note
   if (r.disposition === 'kept' && !(r.zh ?? '').trim()) r.disposition = 'blocked'
-  if (!(r.zh ?? '').trim()) r.disposition = 'llm-failed'
+  if (!(r.zh ?? '').trim()) r.disposition = 'unfilled'
 }
 
 /**
@@ -935,13 +858,4 @@ function stamp(iso: string): string {
   return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}` +
     `_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}` +
     `_${pad(d.getMilliseconds(), 3)}`
-}
-
-/** 从设置里取 LLM 配置（供工具层用）。 */
-export function llmFromSettings(get: (k: string) => string): LlmConfig | null {
-  const baseURL = get('distillBaseURL').trim()
-  const model = get('distillModel').trim()
-  const apiKeyEnv = get('distillApiKeyEnv').trim()
-  if (!baseURL || !model) return null
-  return { baseURL, model, apiKeyEnv }
 }

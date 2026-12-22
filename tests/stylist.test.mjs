@@ -7,7 +7,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  checkStyle, checkAllStyle, summarizeStyle, renderStyle, buildStylePrompt,
+  checkStyle, checkAllStyle, summarizeStyle, renderStyle,
 } from '../lib/host/stylist.js'
 
 const kinds = (r) => r.issues.map((x) => x.kind)
@@ -161,11 +161,3 @@ test('renderStyle 可读', () => {
   assert.match(txt, /有疑点 1/)
 })
 
-test('buildStylePrompt 含关键约束', () => {
-  const p = buildStylePrompt([{ key: 'K', en: 'A', zh: '甲' }])
-  assert.match(p, /old.*必须与.*一字不差/)
-  assert.match(p, /不要任何解释文字/)
-  assert.match(p, /%1/)
-  assert.match(p, /拿不准就不要列/)
-  assert.match(p, /- key: K/)
-})

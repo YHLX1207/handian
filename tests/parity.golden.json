@@ -1,15 +1,15 @@
 {
- "at": "2026-12-16T10:36:26.735Z",
- "fingerprint": "0ff1fee1b3e5c320",
- "files": 595,
+ "at": "2026-12-22T16:54:24.647Z",
+ "fingerprint": "6151774008a25009",
+ "files": 529,
  "note": "TS 版对照基线。值变了先看指纹：指纹不变=代码漂了；指纹变了=数据变了。",
  "rows": {
   "知识篇数": {
-   "value": "130",
+   "value": "123",
    "note": ""
   },
   "类型分布": {
-   "value": "convention=30,decision=9,issue=11,memory=14,profile=66",
+   "value": "convention=59,decision=13,issue=16,memory=14,profile=21",
    "note": ""
   },
   "检索「装填 打包」": {
@@ -17,23 +17,23 @@
    "note": ""
   },
   "检索「枪械 空格」": {
-   "value": "7",
+   "value": "9",
    "note": ""
   },
   "检索「术语 语境」": {
-   "value": "16",
+   "value": "22",
    "note": ""
   },
   "检索「装填 空格」": {
-   "value": "3",
+   "value": "4",
    "note": ""
   },
   "检索「模组 档案」": {
-   "value": "50",
+   "value": "19",
    "note": ""
   },
   "检索「特质 技能」": {
-   "value": "6",
+   "value": "4",
    "note": ""
   },
   "检索「不存在的XYZ组合」": {
@@ -41,28 +41,28 @@
    "note": ""
   },
   "R19 标题": {
-   "value": "跨文件一英多译：171 组，涉及 424 条目",
+   "value": "跨文件一英多译：20 组，涉及 45 条目",
    "note": ""
   },
   "R19 条目总数": {
-   "value": "57769",
+   "value": "16889",
    "note": ""
   },
   "回流候选数": {
-   "value": "146",
+   "value": "16",
    "note": ""
   },
   "回流前5": {
-   "value": "24:Convert to 9x19mm Round | 23:Convert to .30-30 Round | 23:Convert to 7.62x51mm Round | 23:Convert to 5.56x45mm Round | 23:Convert to 12g Round",
+   "value": "4:Tools | 4:Unassigned | 4:Wheelchair | 3:Neck | 3:Scarf",
    "note": ""
   },
   "look「Battery」原版命中": {
    "value": "31",
-   "note": "术语2/我们1"
+   "note": "术语3/我们1"
   },
   "look「Heater」原版命中": {
    "value": "30",
-   "note": "术语3/我们1"
+   "note": "术语3/我们10"
   },
   "look「Fridge」原版命中": {
    "value": "25",

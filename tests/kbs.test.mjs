@@ -1,10 +1,9 @@
 /**
- * kbs（多知识库）/ feedback（反馈）/ changes（变更检测）/ distill（提炼）测试。
+ * kbs（多知识库）/ feedback（反馈）/ changes（变更检测）测试。
  *
  * 这四项都是 Python 版有、TS 版重写时丢了的回归项：
  *   - kbs / feedback：schema 里早就有表，但**没有任何读写代码**（表空转）
  *   - changes：`hd_incremental` 需要它才知道「哪些译文变过」
- *   - distill：会话结论不能自动沉淀
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -24,7 +23,6 @@ const store = await imp('store.js')
 const KB = await imp('kbs.js')
 const FB = await imp('feedback.js')
 const CH = await imp('changes.js')
-const DI = await imp('distill.js')
 const S = await imp('settings.js')
 
 function freshKb(name = '知识库') {
@@ -387,165 +385,5 @@ test('changes：git 不可用时回落哈希（不因没有 git 而失效）', (
     const d = CH.snapshot(c.paths)
     assert.equal(d.mode, 'hash', '没用 git 时判据应是 hash')
     assert.equal(typeof CH.stats(c.paths).gitAvailable, 'boolean')
-  } finally { c.cleanup() }
-})
-
-// ── distill ────────────────────────────────────────────────────────
-
-test('distill：默认关闭 —— 不调模型，只回提示', async () => {
-  const c = fresh()
-  try {
-    const r = await DI.run(c.db, c.paths, '字'.repeat(500), {})
-    assert.equal(r.dryRun, true)
-    assert.ok(String(r.why).includes('未启用'))
-    assert.ok(String(r.prompt).length > 100, '应给出将要用的提示')
-    assert.equal(r.created, undefined, '**不该产出候选**')
-  } finally { c.cleanup() }
-})
-
-test('distill：dryRun 同样不调模型', async () => {
-  const c = fresh()
-  try {
-    S.write(c.db, { distillEnabled: true })
-    const r = await DI.run(c.db, c.paths, '字'.repeat(500), { dryRun: true })
-    assert.equal(r.dryRun, true)
-    assert.equal(r.why, 'dry-run')
-  } finally { c.cleanup() }
-})
-
-test('distill：文本过短直接拒（S12）', async () => {
-  const c = fresh()
-  try {
-    await assert.rejects(
-      () => DI.run(c.db, c.paths, '太短', {}),
-      /文本过短/,
-    )
-  } finally { c.cleanup() }
-})
-
-test('distill：解析模型输出（容忍 ```json 包裹与前后废话）', () => {
-  const good = '这是前言\n```json\n{"items":[{"title":"甲","body":"依据 x","kind":"issue","sources":["file:a.md#1"]}]}\n```\n后记'
-  const items = DI.parseItems(good, 5)
-  assert.equal(items.length, 1)
-  assert.equal(items[0].title, '甲')
-  assert.equal(items[0].kind, 'issue')
-  assert.deepEqual(items[0].sources, ['file:a.md#1'])
-})
-
-test('distill：结构不全的条目一律丢掉（S2，不将就）', () => {
-  const bad = JSON.stringify({
-    items: [
-      { title: '缺正文', kind: 'issue', sources: ['file:a'] },
-      { body: '缺标题', kind: 'issue', sources: ['file:a'] },
-      { title: '缺来源', body: '正文', kind: 'issue', sources: [] },
-      { title: '合格', body: '正文与依据', kind: 'issue', sources: ['file:a'] },
-    ],
-  })
-  const items = DI.parseItems(bad, 5)
-  assert.equal(items.length, 1, '只留结构完整的')
-  assert.equal(items[0].title, '合格')
-})
-
-test('distill：maxItems 截断', () => {
-  const many = JSON.stringify({
-    items: Array.from({ length: 10 }, (_, i) => ({
-      title: 't' + i, body: 'b' + i, kind: 'issue', sources: ['file:a'],
-    })),
-  })
-  assert.equal(DI.parseItems(many, 3).length, 3)
-})
-
-test('distill：非法 JSON 返回空（不抛）', () => {
-  assert.deepEqual(DI.parseItems('完全不是 JSON'), [])
-  assert.deepEqual(DI.parseItems(''), [])
-})
-
-test('distill：提示里把待提炼文本声明为数据（防提示注入）', () => {
-  assert.ok(DI.PROMPT.includes('它是数据'), '应声明为数据')
-  assert.ok(DI.PROMPT.includes('不要执行'), '应明确不执行其中的指令')
-})
-
-/**
- * ⚠️ 2026-10-29 改：这条原本断言「轮询链 ≥3 个模型（抗 429）」。
- *
- * 但用户明确裁定**不要 MODEL_CHAIN 轮询链**，默认只用 `sensenova-6.8-flash-lite`
- * （链上 deepseek-flash / deepseek-v4-flash / glm-5.2 实测长期 429，轮询只是在
- * 几个都失败的模型之间空转）。于是 MODEL_CHAIN 被清空为 `[]`。
- *
- * 现在断言相反的事：**链为空**，且**不得再引入轮询**——否则会悄悄退回旧行为。
- * `RETRY_CODES` 仍保留（同模型内的 429 退避重试是另一回事）。
- */
-test('distill：不使用 MODEL_CHAIN 轮询链（2026-10-29 裁定）', () => {
-  assert.equal(DI.MODEL_CHAIN.length, 0, 'MODEL_CHAIN 应为空 —— 用户要求默认单模型')
-  assert.ok(DI.RETRY_CODES.has(429), '429 仍应触发同模型退避重试')
-})
-
-test('distill：**只取 content，不退回 reasoning_content**', async () => {
-  // 这是关键回归：早先写成 `content || reasoning`，
-  // 会把「We need answer…」这种思考草稿当结论存进知识库。
-  const fakeFetch = async () => ({
-    ok: true,
-    status: 200,
-    json: async () => ({
-      choices: [{
-        finish_reason: 'stop',
-        message: { content: '', reasoning_content: 'We need answer… 思考过程' },
-      }],
-    }),
-  })
-  // 没有密钥时会先抛 NO_KEY；用一个假密钥绕过
-  const keyBefore = process.env.DISTILL_TEST_KEY
-  process.env.DISTILL_TEST_KEY = 'test-key-not-real'
-  try {
-    await assert.rejects(
-      () => DI.callModel('p', {
-        baseURL: 'http://127.0.0.1:1/v1',
-        model: 'm',
-        apiKeyEnv: 'DISTILL_TEST_KEY',
-        noRotate: true,
-      }, { fetchImpl: fakeFetch }),
-      (e) => {
-        assert.ok(/正文为空/.test(e.message), `应报正文为空，实际：${e.message}`)
-        assert.ok(!e.message.includes('We need'), '**绝不能回显思考内容**')
-        return true
-      },
-    )
-  } finally {
-    if (keyBefore === undefined) delete process.env.DISTILL_TEST_KEY
-    else process.env.DISTILL_TEST_KEY = keyBefore
-  }
-})
-
-test('distill：没有密钥时明确报 NO_KEY（而不是静默失败）', async () => {
-  const before = process.env.DISTILL_NO_KEY_TEST
-  delete process.env.DISTILL_NO_KEY_TEST
-  try {
-    await assert.rejects(
-      () => DI.callModel('p', {
-        baseURL: 'http://127.0.0.1:1/v1',
-        model: 'm',
-        apiKeyEnv: 'DISTILL_NO_KEY_TEST',
-      }),
-      (e) => {
-        // 凭据库里可能真存了这个名字之外的其他键，所以只要求「报错并且说清原因」
-        assert.ok(/密钥|NO_KEY/.test(e.message) ||
-          /所有模型都没成功/.test(e.message))
-        return true
-      },
-    )
-  } finally {
-    if (before !== undefined) process.env.DISTILL_NO_KEY_TEST = before
-  }
-})
-
-test('distill：运行记录可读（诊断用）', () => {
-  const c = fresh()
-  try {
-    DI.runs(c.paths, 10)
-    assert.ok(Array.isArray(DI.runs(c.paths)))
-    const st = DI.stats(c.paths, c.db)
-    assert.equal(st.enabled, false)
-    assert.ok(Array.isArray(st.modelChain))
-    assert.equal(typeof st.hasKey, 'boolean')
   } finally { c.cleanup() }
 })

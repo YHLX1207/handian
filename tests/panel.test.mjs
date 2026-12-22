@@ -174,7 +174,7 @@ test('路由：端点齐全且每条都能返回结构', async () => {
       '/handian/api/settings', '/handian/api/export', '/handian/api/import',
       '/handian/api/review/diff', '/handian/api/review/merge',
       '/handian/api/changes', '/handian/api/feedback', '/handian/api/kbs',
-      '/handian/api/tasks',
+      '/handian/api/tasks', '/handian/api/moddiff',
     ]) {
       assert.ok(paths.includes(must), `缺端点 ${must}`)
     }
@@ -189,6 +189,7 @@ test('路由：端点齐全且每条都能返回结构', async () => {
         '/handian/api/doc',
         '/handian/api/review/one',
         '/handian/api/review/diff',
+        '/handian/api/moddiff',
       ]
       if (needsParam.includes(r.path)) {
         assert.equal(out.ok, false, `${r.path} 缺参数时应 ok:false`)

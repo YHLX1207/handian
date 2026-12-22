@@ -16,7 +16,7 @@
  *   ③ 结构化 diff 视图（行级 + 词元高亮 + 并排/统一切换）
  *   ④ 版本历史：列表 / 对比 / 回退（回退也是追加）
  *   ⑤ 存储迁移：预检 → 确认 → 迁移
- *   ⑥ 设置：19 项按类型渲染，改完即时生效
+ *   ⑥ 设置：按类型渲染，改完即时生效
  *   ⑦ 导入导出：预演 → 导入；导出可下载
  *   ⑧ 冲突合并：并排看两边 + 填合并正文（空值拒绝）
  *
@@ -1299,11 +1299,6 @@ window.__ModuleLoader__.load({
         const [tasks, setTasks] = useState<any[]>([])
         /** 任务按状态计数（面板要显示「running 2　failed 1」） */
         const [taskStats, setTaskStats] = useState<Record<string, number> | null>(null)
-        // LLM 用量记账
-        const [llm, setLlm] = useState<any>(null)
-        const [distill, setDistill] = useState<any>(null)
-        const [distillText, setDistillText] = useState('')
-        const [distillRes, setDistillRes] = useState<any>(null)
 
         // 反馈（当前打开那篇的「当前态度」）
         const [fbSentiment, setFbSentiment] = useState<boolean | null>(null)
@@ -1655,10 +1650,6 @@ window.__ModuleLoader__.load({
           pushToast(helpful ? '已记为有用' : '已记为没用（可再记一条改回来）')
         }), [guard, doc])
 
-        const loadLlm = useCallback(() => guard(async () => {
-          setLlm(await api('/handian/api/llm'))
-        }), [guard])
-
         const loadTasks = useCallback(() => guard(async () => {
           const d = await api('/handian/api/tasks')
           setTasks(d.tasks || [])
@@ -1718,24 +1709,6 @@ window.__ModuleLoader__.load({
           await new Promise((r) => setTimeout(r, 300))
           setLearn(await api('/handian/api/learn'))
         }), [guard])
-
-        const loadDistill = useCallback(() => guard(async () => {
-          setDistill(await api('/handian/api/distill'))
-        }), [guard])
-
-        /**
-         * 提炼：默认只**预演**（看提示），不调模型。
-         *
-         * 为什么不直接跑：调用模型要花额度，且默认是关的（`distillEnabled`）。
-         * 先让人看清提示与开关状态，再决定要不要真跑。
-         */
-        const doDistill = useCallback((dryRun: boolean) => guard(async () => {
-          if (!distillText.trim()) throw new Error('先粘贴要提炼的文本')
-          const d = await post('/handian/api/distill', { text: distillText, dryRun })
-          setDistillRes(d)
-          pushToast(dryRun ? '已开始预演（结果不落库）' : '提炼已开始，结果看下面的运行记录')
-          await loadDistill()
-        }), [guard, distillText, loadDistill])
 
         const downloadExport = useCallback(() => {
 
@@ -1830,8 +1803,7 @@ window.__ModuleLoader__.load({
           else if (tab === 'learn') void guard(async () => setLearn(await api('/handian/api/learn', { minCount: '3' })))
           else if (tab === 'settings') { void loadSettings(); void loadStorage(); void loadKbs(); void loadBackups() }
           else if (tab === 'changes') void loadChanges()
-          else if (tab === 'stats') { void guard(async () => setStatsData(await api('/handian/api/stats'))); void loadTasks(); void loadLlm() }
-          else if (tab === 'transfer') void loadDistill()
+          else if (tab === 'stats') { void guard(async () => setStatsData(await api('/handian/api/stats'))); void loadTasks() }
           // `reloadKey` 只用来让「重试」能重新触发这一轮取数（tab 没变时 setTab 不会重跑）
           // eslint-disable-next-line react-hooks/exhaustive-deps
         }, [open, tab, reloadKey])
@@ -2787,7 +2759,7 @@ window.__ModuleLoader__.load({
              * 做法：给控件 `id`，用 `<label htmlFor>` 指过去；
              * 说明文字用 `aria-describedby` 带上（读作「xxx，编辑框，当前……说明」）。
              *
-             * 键名可能含 `.` 或其它字符（如 `llm.enabled`），要净化成合法 id。
+             * 键名可能含 `.` 等字符，要净化成合法 id。
              */
             const inpId = 'hd-set-' + String(it.key).replace(/[^a-zA-Z0-9_-]/g, '_')
             const descId = inpId + '-desc'
@@ -2861,7 +2833,7 @@ window.__ModuleLoader__.load({
 
           const st = storage
           content = h('div', { key: 'se', style: { display: 'flex', flexDirection: 'column', gap: '8px' } },
-            h('div', { style: S.meta }, '设置（19 项，改完立即生效）'),
+            h('div', { style: S.meta }, '设置（改完立即生效）'),
             ...settings.map(setRow),
 
             h('div', { style: { marginTop: '8px' } },
@@ -3200,60 +3172,6 @@ window.__ModuleLoader__.load({
                   })
                 : null,
             ),
-            // ── 提炼（默认只预演，不花额度）─────────────────────────
-            h('div', { style: S.card },
-              h('div', { style: S.bar },
-                h('strong', null, '提炼'),
-                distill
-                  ? h('span', {
-                      style: distill.stats?.enabled ? S.pillAdd : S.pill,
-                    }, distill.stats?.enabled ? '已启用' : '默认关闭')
-                  : null,
-              ),
-              h('div', { style: S.meta },
-                '把会话/笔记里的结论提炼成**审核候选**（不直接入库）。' +
-                (distill && !distill.stats?.enabled
-                  ? '当前关闭 —— 预演不调模型；要真跑请先在「设置」里开 distillEnabled。'
-                  : '')),
-              h('textarea', {
-                className: 'hd-field',
-                style: S.textarea, value: distillText,
-                'aria-label': '粘贴要提炼的会话记录或工作笔记',
-                id: 'hd-distill-text', name: 'distillText',
-                placeholder: '粘贴一段会话记录或工作笔记',
-                onChange: (e: any) => setDistillText(e.target.value),
-              }),
-              h('div', { style: S.bar },
-                h('button', {
-                  className: 'hd-btn',
-                  style: S.btn, type: 'button', onClick: () => void doDistill(true),
-                }, '预演'),
-                distill && distill.stats?.enabled
-                  ? h('button', {
-                      className: 'hd-btn',
-                      style: S.btnOn, type: 'button',
-                      onClick: () => ask('真的要调模型提炼吗？会用掉额度，产出只进候选。',
-                        () => void doDistill(false)),
-                    }, '提炼')
-                  : null,
-              ),
-              distillRes?.started
-                ? h('div', { style: S.meta }, '已提交：' + String(distillRes.note ?? ''))
-                : null,
-              distill?.stats
-                ? h('div', { style: S.meta },
-                    `模型 ${distill.stats.model}　` +
-                    `密钥 ${distill.stats.hasKey ? '有' : '无'}　` +
-                    `历史运行 ${distill.stats.runs} 次（成功 ${distill.stats.ok}）`)
-                : null,
-              (distill?.runs && distill.runs.length)
-                ? h('div', { className: 'hd-scroll', style: S.list },
-                    distill.runs.slice(0, 8).map((r: any, i: number) =>
-                      h('div', { key: i, style: S.meta },
-                        `${String(r.at).slice(11, 19)}　${r.ok ? '✓' : '✗'}　` +
-                        `${r.source ?? ''}　${r.items != null ? r.items + ' 条' : ''}　${r.reason ?? ''}`)))
-                : null,
-            ),
           )
         }
 
@@ -3314,65 +3232,7 @@ window.__ModuleLoader__.load({
                       )
                     }))
                 : h('div', { style: S.empty },
-                    '还没有任务。**长操作**会产生任务：提炼（hd_distill）、' +
-                    '档案起草 / 升级复核（hd_moddraft）。体检只要几百毫秒，不会产生任务。'),
-            ),
-            // ── LLM 用量 ──────────────────────────────────────────
-            h('div', { style: { marginTop: '8px' } },
-              h('div', { style: S.bar },
-                h('strong', null, 'LLM 用量'),
-                h('button', { className: 'hd-btn', style: S.btn, type: 'button', onClick: () => void loadLlm() }, '刷新'),
-                llm && Number(llm.stats?.total ?? 0) > 0
-                  ? h('button', {
-                      className: 'hd-btn', style: S.btnDanger, type: 'button',
-                      onClick: () => ask('清空 LLM 记账？**只删统计，不影响任何知识**，但历史用量就没了。',
-                        () => guard(async () => {
-                          await post('/handian/api/llm', { action: 'reset', confirm: true })
-                          await loadLlm()
-                          pushToast('已清空 LLM 记账')
-                        })),
-                    }, '清空记账')
-                  : null,
-              ),
-              (() => {
-                const st = llm?.stats
-                if (!st || Number(st.total) === 0) {
-                  return h('div', { style: S.empty },
-                    '还没有 LLM 调用记录。提炼与档案起草会产生记录（需先在设置里开 distillEnabled）。')
-                }
-                return h('div', { style: { display: 'flex', flexDirection: 'column', gap: '3px' } },
-                  h('div', { style: S.meta },
-                    `${st.total} 次（成功 ${st.ok} / 失败 ${st.failed}）　` +
-                    `token 合计 ${st.totalTokens}（输入 ${st.promptTokens} / 输出 ${st.completionTokens}）　` +
-                    `平均 ${st.avgMs} ms`),
-                  Number(st.noUsage) > 0
-                    ? h('div', { style: S.meta },
-                        `⚠️ 其中 ${st.noUsage} 次上游未返回 token 数（已记 0，但调用本身有记录）`)
-                    : null,
-                  h('div', { style: S.meta },
-                    '按来源：' + (st.bySource || []).map((x: any) =>
-                      `${x.source} ${x.calls}次/${x.tokens}tok`).join('　')),
-                  (st.byModel || []).length
-                    ? h('div', { style: S.meta },
-                        '按模型：' + (st.byModel || []).map((x: any) =>
-                          `${x.model} ${x.calls}次/${x.tokens}tok`).join('　'))
-                    : null,
-                  (llm.calls || []).length
-                    ? h('div', { className: 'hd-scroll', style: { ...S.list, maxHeight: '200px', marginTop: '4px' } },
-                        (llm.calls || []).slice(0, 12).map((c: any) => h('div', {
-                          key: c.id, style: S.row,
-                        },
-                          h('span', { style: c.ok ? S.pillAdd : S.pillDel }, c.ok ? '成功' : '失败'),
-                          ' ',
-                          h('span', { style: S.meta },
-                            `${String(c.at).slice(11, 19)}　${c.source}　${c.model}　` +
-                            `${c.totalTokens}tok　${c.elapsedMs}ms` +
-                            (c.finishReason ? `　${c.finishReason}` : '')),
-                          c.error ? h('div', { style: S.meta }, '　' + String(c.error).slice(0, 80)) : null,
-                        )))
-                      : null,
-                )
-              })(),
+                    '还没有任务。**长操作**会产生任务（如存储迁移、备份恢复）。体检只要几百毫秒，不会产生任务。'),
             ),
           )
         }

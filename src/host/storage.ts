@@ -217,7 +217,7 @@ export function preflight(target: string, paths: Paths): {
 /**
  * 备份当前派生态（迁移前的保险）。
  *
- * **必须排除 `backups/` 与 `distill/`**：
+ * **必须排除 `backups/`**：
  *   - `backups/` 在里面 → 会自我复制无限递归（实测踩过，1,634 层）
  *   - 备份不该包含历史备份（越滚越大，且毫无意义）
  * `database/` 里的 `-wal`/`-shm` 也跳过：它们由 SQLite 管理，
@@ -475,6 +475,7 @@ export function restoreBackup(
 
   // ④ 关连接后覆盖
   closeDb()
+  // `distill/` 只保留在清理名单里：2026-12-23 移除 LLM 后不再产生，但旧库里可能还有残留目录。
   const DATA_DIRS = ['database', 'versions', 'review', 'tasks', 'distill', 'incr', 'scans']
   const DATA_FILES = ['sources.yml', 'settings.json', 'changes.json', 'learn-candidates.csv']
   /**
@@ -782,7 +783,7 @@ export function storageBreakdown(
     scans: { optional: true, note: '体检结果存档' },
     incr: { optional: true, note: '增量体检指纹' },
     tasks: { optional: true, note: '长任务进度' },
-    distill: { optional: true, note: '提炼运行记录' },
+    distill: { optional: true, note: '旧提炼运行记录（LLM 已移除，可删）' },
   }
   const out: Array<{ name: string; files: number; bytes: number; optional: boolean; note: string }> = []
   try {

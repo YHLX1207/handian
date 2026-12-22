@@ -50,8 +50,7 @@ test('runAuto 端到端（真实文件，不写盘）', { skip: !source }, async
   const r = await runAuto(p, {
     file: source,
     dryRun: true,
-    useLlm: false,
-  }, null, { now: () => '2026-12-09T00:00:00.000Z' })
+    }, { now: () => '2026-12-09T00:00:00.000Z' })
 
   // 基本结构
   assert.ok(r.passport.entries > 0)
@@ -86,7 +85,7 @@ test('buildTm 能从项目里读到既有译文', { skip: !source }, () => {
 test('文件不存在时报 NOT_FOUND', { skip: !hasProject }, async () => {
   const p = resolvePaths({ projectRoot: PROJECT, kbRoot: KB })
   await assert.rejects(
-    () => runAuto(p, { file: '待处理/新译/不存在的文件.json' }, null, {}),
+    () => runAuto(p, { file: '待处理/新译/不存在的文件.json' }, {}),
     /文件不存在/,
   )
 })

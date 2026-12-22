@@ -146,7 +146,7 @@ test('task 不做参数解析（不把 --xxx 当开关）', () => {
 
 test('快速模式：解析文件与写入', () => {
   assert.deepEqual(parseCommandInput('快速 待汉化/a.json'), {
-    kind: 'quick', file: '待汉化/a.json', useLlm: false, write: false,
+    kind: 'quick', file: '待汉化/a.json', write: false,
   })
   const w = parseCommandInput('快速 待汉化/a.json 写入')
   assert.equal(w.kind, 'quick')

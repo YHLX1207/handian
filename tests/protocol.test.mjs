@@ -34,7 +34,7 @@ test('协议写清流程：取上下文 → 处理 → 门禁 → 落盘 → 维
 })
 
 test('协议写清维护清单（档案/术语/知识/体检/反馈）', () => {
-  for (const k of ['hd_moddraft', 'hd_learn', 'hd_propose', 'hd_scan', 'hd_feedback']) {
+  for (const k of ['hd_moddiff', 'hd_learn', 'hd_propose', 'hd_scan', 'hd_feedback']) {
     assert.ok(WORK_PROTOCOL.includes(k), `维护清单缺少「${k}」`)
   }
 })

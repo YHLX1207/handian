@@ -35,7 +35,6 @@ import { registerTools } from './tools.ts'
 import { buildRoutes } from './route.ts'
 import { registerContextInjection, setDbGetter, belongsToProject, agentFromPayload } from './inject.ts'
 import { registerHandianCommand } from './command.ts'
-import { read as readSettings } from './settings.ts'
 import { migrateAll } from './migrate.ts'
 
 export const name = 'handian'
@@ -229,21 +228,6 @@ export function apply(ctx: Ctx, config: Config = {}): void {
   //   ② 注册到 `agent.ctx`（会话作用域），不是插件根 ctx；
   //   ③ 工具可见性与知识注入也按同一判据 —— 三处一致，才不会半隔离。
   const projectPaths = () => resolvePaths(config)
-  const llmForCommands = (): {
-    baseURL: string
-    model: string
-    apiKeyEnv: string
-  } | null => {
-    try {
-      const s = readSettings(getRuntime(config, (m) => log(m)).db)
-      const baseURL = String(s.distillBaseURL ?? '').trim()
-      const model = String(s.distillModel ?? '').trim()
-      if (!baseURL || !model) return null
-      return { baseURL, model, apiKeyEnv: String(s.distillApiKeyEnv ?? '').trim() }
-    } catch {
-      return null
-    }
-  }
   /** 取服务（比直接读 ctx.xxx 更容错）。 */
   const service = (sub: Ctx, name: string): any => {
     try {
@@ -268,7 +252,7 @@ export function apply(ctx: Ctx, config: Config = {}): void {
       if (!a) return
       if (!belongsToProject(projectPaths(), cwdStr)) return
       if (!a.ctx) return
-      registerHandianCommand(a.ctx, { paths: projectPaths, log, llm: llmForCommands })
+      registerHandianCommand(a.ctx, { paths: projectPaths, log })
     } catch { /* 单个会话注册失败不影响别的会话 */ }
   }
   try {

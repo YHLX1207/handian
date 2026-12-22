@@ -7,8 +7,6 @@
  *   A1 增量：超配额 / 建候选失败的项被记成「已处理」→ 问题永久消失
  *   A2 检索：SQL 先 LIMIT 再排序 → 高权重知识被截掉
  *   A3 删除：只删索引不删 .md → 下次同步知识复活
- *   A7 凭据：路径拼成 `~/.dsh/.dsh/.credentials.yaml` → 永远读不到
- *   B3 来源：`split(':', 2)` 把 `file:D:/x.md#K` 削成 `file:D`
  *   B13 术语：look 只读生成物，回流入库后「体检认得、look 认不得」
  *   C3 备份：时间解析是恒等变换 → 永远退回 mtime
  *   A6 YAML：与键同缩进的块序列会让**整段文档**被丢弃
@@ -180,30 +178,6 @@ function codeOnly(rel) {
     .filter((l) => !/^\s*\/\//.test(l))  // 行注释
     .join('\n')
 }
-
-// ── A7 凭据：路径不能拼成 ~/.dsh/.dsh/ ────────────────────────────
-
-test('A7 凭据：resolveKey 读的是 <DSH_HOME>/.credentials.yaml，不是 <DSH_HOME>/.dsh/…', () => {
-  const src = codeOnly('distill.ts')
-  // 必须走 dshHome()，且不得再出现 path.join(home, '.dsh', ...) 这种双拼
-  assert.match(src, /path\.join\(dshHome\(\),\s*'\.credentials\.yaml'\)/,
-    '应使用 dshHome() 拼凭据路径')
-  assert.doesNotMatch(src, /path\.join\(home,\s*'\.dsh',\s*'\.credentials\.yaml'\)/,
-    '**不得**再拼成 ~/.dsh/.dsh/.credentials.yaml')
-  // DSH_HOME 本身就是 ~/.dsh，再拼一级 .dsh 一定是错的
-  assert.doesNotMatch(src, /process\.env\['DSH_HOME'\][\s\S]{0,80}'\.dsh'/,
-    'DSH_HOME 已是 ~/.dsh，不得再拼 .dsh')
-})
-
-// ── B3 来源串：不能被 split(sep, 2) 截断 ──────────────────────────
-
-test('B3 来源串：file: 与 url: 的完整路径不被截断', () => {
-  const src = codeOnly('distill.ts')
-  assert.doesNotMatch(src, /\.split\(':',\s*2\)/, "**不得**用 split(':', 2)（会丢弃剩余部分）")
-  assert.doesNotMatch(src, /\.split\('#',\s*2\)/, "**不得**用 split('#', 2)")
-  // 必须用 indexOf 只切第一个分隔符
-  assert.match(src, /indexOf\(':'\)/, '应按第一个冒号切')
-})
 
 // ── B13 术语：look 必须也读 terms_manual.csv ──────────────────────
 
