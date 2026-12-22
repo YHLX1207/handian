@@ -117,7 +117,7 @@ test('检索：多词按 AND，中文 2 字词也查得到', async () => {
     derivedDir: path.join(kbRoot, '.hd'),
     dbPath: path.join(kbRoot, '.hd', 'handian.test.db'),
     manifestPath: path.join(kbRoot, '.hd', 'sources.yml'),
-    versionsDir: '', backupsDir: '', reviewDir: '', tasksDir: '',
+    versionsDir: '', backupsDir: '', reviewDir: '',
   }
   for (const f of [rt.dbPath, rt.dbPath + '-wal', rt.dbPath + '-shm']) {
     if (fs.existsSync(f)) fs.unlinkSync(f)

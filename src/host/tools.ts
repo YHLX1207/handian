@@ -20,7 +20,6 @@ import { runIncremental, incrementalStatus, resetIncremental } from './increment
 import { isHandianActive } from './activation.ts'
 import { counts, conflictView, createProposal, getProposal, listProposals, resolveConflict, unreject } from './review.ts'
 import { listVersions, structuredVersions } from './docvers.ts'
-import { getTask, listTasks, cancelTask, retryTask, stats as taskStats } from './tasks.ts'
 import {
   add as feedbackAdd,
   currentSentiment as feedbackSentiment,
@@ -55,9 +54,11 @@ import {
   importDocs,
 } from './transfer.ts'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { resetRuntime, type Runtime } from './index.ts'
 import { diffVersions as modDiffVersions } from './moddiff.ts'
+import { coverage as modProfileCoverage, draftProfile as modProfileDraft } from './modprofile.ts'
 import { renderRules, rulesTable } from './rules.ts'
 import {
   scanAll,
@@ -81,6 +82,27 @@ function fsRead(p: string): string {
 function fsWrite(p: string, text: string): void {
   fs.mkdirSync(path.dirname(p), { recursive: true })
   fs.writeFileSync(p, text, 'utf8')
+}
+
+/**
+ * 路径边界闸（2026-12-23）：`hd_export` 的 `out` / `hd_import` 的 `file`
+ * 只允许写/读**知识库根、项目根、系统临时目录**之内。
+ *
+ * 为什么：这两个参数早先接受任意绝对路径（`C:\Windows\...`、`~/.ssh/...`），
+ * 虽然插件是本机可信工具，但「模型说导出到某路径」就把任意文件写掉/读进来，
+ * 属于不必要的攻击面。越界一律 `PATH_FORBIDDEN`。
+ */
+function assertSafePath(p: string, allowedRoots: string[]): void {
+  const abs = path.resolve(p)
+  const ok = allowedRoots.some((root) => {
+    const r = path.resolve(root).replace(/[\\/]+$/, '')
+    return abs === r || abs.startsWith(r + path.sep)
+  })
+  if (!ok) {
+    throw Object.assign(new Error(`路径越界：${abs}（只允许在知识库、项目或系统临时目录内）`), {
+      code: 'PATH_FORBIDDEN',
+    })
+  }
 }
 
 interface ToolDef {
@@ -132,7 +154,7 @@ const OUTSIDE_POLICY: Record<string, 'empty' | 'deny'> = {
   hd_stats: 'empty',
   hd_rules: 'empty',
   hd_modscan: 'empty',
-  hd_tasks: 'empty',
+  hd_modprofile: 'empty',
   hd_changes: 'empty',
   hd_versions: 'empty',
   hd_review: 'empty',
@@ -440,7 +462,10 @@ export function registerTools(
       // 配额优先用调用方给的；没给就从**设置**读（不再写死 10）
       let maxNew = 10
       try { maxNew = readSettings(rt.db).incrementalMaxNew } catch { /* 用兜底值 */ }
-      const r = runIncremental(rt.db, rt.paths, { dryRun, maxNew: num(args.maxNew, maxNew) })
+      const r = runIncremental(rt.db, rt.paths, {
+          dryRun, maxNew: num(args.maxNew, maxNew),
+          keepDays: (() => { try { return readSettings(rt.db).findingsKeepDays } catch { return 30 } })(),
+        })
       return { ok: true, ...r, status: incrementalStatus(rt.db) }
     },
   })
@@ -656,6 +681,74 @@ export function registerTools(
     },
   })
 
+  // ── 模组档案：事实生成 / 覆盖检查（不调模型）────────────────────
+  reg({
+    name: 'hd_modprofile',
+    description:
+      '模组档案工具（**只写事实，不写推断**）。' +
+      '`action=coverage`：列出所有在办模组，以及它们**有没有可用档案**' +
+      '（与 `hd_prep` 同一判据：文件名或标题行含 workshop id）。' +
+      '`action=draft`：按成果文件生成档案候选 —— 条目数/界面域/术语库已声明译法/' +
+      '原版语料查不到的英文/本文件内多译/跨文件分歧，全部是可核对的事实；' +
+      '「核心设定」留空待人补。已有同 id 档案时走 `update` 候选（不覆盖）。' +
+      '`dryRun` 只回正文不建候选。**这是汉典维护工作的一部分**：每轮收尾应让覆盖率达到 100%。',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        action: { type: 'string', description: 'coverage（默认，看覆盖）/ draft（生成候选）' },
+        file: { type: 'string', description: 'draft 时的成果文件（相对项目根或绝对路径）' },
+        dryRun: { type: 'boolean', description: '只回正文、不建候选（默认 true 对 draft 生效前先预览）' },
+        force: { type: 'boolean', description: '正文与现有档案一致时也提交候选' },
+      },
+    },
+    isConcurrencySafe: () => true,
+    output: OUTPUT,
+    async execute(args) {
+      const rt = runtime()
+      const act = str(args.action) || 'coverage'
+      try {
+        if (act === 'coverage') {
+          const c = modProfileCoverage(rt.paths)
+          return {
+            ok: true,
+            ...c,
+            note: c.missing + c.draft > 0
+              ? `还有 ${c.missing + c.draft} 个在办模组没有可用档案 —— 用 action=draft 逐个补`
+              : '全部在办模组都有可用档案',
+          }
+        }
+        if (act === 'draft') {
+          const f = str(args.file)
+          if (!f) return { ok: false, error: 'draft 需要 file' }
+          const out = modProfileDraft(rt.db, rt.paths, f, {
+            dryRun: args.dryRun === true,
+            force: args.force === true,
+            actor: 'agent',
+          })
+          return {
+            ok: true,
+            ...out,
+            note: out.dryRun
+              ? '预演：正文见 body。确认后加 dryRun:false 建候选（走审核）'
+              : out.proposal
+                ? `已建 ${out.action} 候选 ${out.proposal}，批准后生效`
+                : (out.why ?? '未提交候选'),
+          }
+        }
+        return { ok: false, error: `未知 action：${act}（coverage / draft）` }
+      } catch (e) {
+        return {
+          ok: false,
+          error: {
+            code: (e as { code?: string }).code ?? 'MODPROFILE_FAILED',
+            message: (e as Error).message,
+          },
+        }
+      }
+    },
+  })
+
   // ── 多知识库 ─────────────────────────────────────────────────────
   reg({
     name: 'hd_kb',
@@ -705,84 +798,6 @@ export function registerTools(
         return { ok: true, kbs: kbsList(rt.paths), stats: kbsStats(rt.paths, rt.db) }
       } catch (e) {
         return { ok: false, error: (e as Error).message, code: 'KBS_INVALID' }
-      }
-    },
-  })
-
-  // ── 任务 ─────────────────────────────────────────────────────────
-  reg({
-    name: 'hd_tasks',
-    description:
-      '查看汉典的长时间任务（提炼、档案起草/复核等）的状态、进度与日志；' +
-      '也可以**取消**（`action: "cancel"`）或**重试**（`action: "retry"`）。' +
-      'agent 用它确认「刚才那个操作跑完了没、结果如何」，或中止一个跑歪的长任务。',
-    parameters: {
-      type: 'object',
-      additionalProperties: false,
-      properties: {
-        id: { type: 'string', description: '给 id 则取该任务详情（action 也需要它）' },
-        limit: { type: 'number', description: '列几条，默认 20' },
-        status: { type: 'string', description: '只看某个状态（running/failed/succeeded…）' },
-        /**
-         * 任务控制（需要 `id`）：
-         *   `cancel` —— 置取消标记，执行体自己查 `isCancelled()` 后停下（**协作式，不强杀**）
-         *   `retry`  —— **另起新任务**并记谱系（`retry_of` / `attempt`），不覆盖历史
-         *
-         * 为什么补在工具侧：早先只有 HTTP `POST /api/tasks` 与面板按钮能做这两件事，
-         * agent 想中止一个跑歪的任务只能干等（或去点面板）。现在能直接在工具里收掉。
-         */
-        action: {
-          type: 'string',
-          enum: ['cancel', 'retry'],
-          description: 'cancel 请求取消 / retry 另起新任务（需要 id）',
-        },
-      },
-    },
-    isConcurrencySafe: () => true,
-    output: OUTPUT,
-    async execute(args) {
-      const rt = runtime()
-      const act = args.action ? str(args.action) : ''
-
-      // ── 控制动作（需要 id）──
-      if (act === 'cancel' || act === 'retry') {
-        const id = str(args.id ?? '')
-        if (!id) return { ok: false, error: `action=${act} 需要 id` }
-        if (act === 'cancel') {
-          const done = cancelTask(rt.db, id)
-          const t = getTask(rt.db, id)
-          return {
-            ok: true, cancelled: done, task: t,
-            note: done
-              ? '已置取消标记；执行体下次查 isCancelled() 时会停下 —— ' +
-                '**不会立刻停**（协作式，避免留下写了一半的状态）'
-              : `该任务不在可取消状态（当前 ${t?.status ?? '不存在'}）`,
-          }
-        }
-        try {
-          const next = retryTask(rt.db, id)
-          return { ok: true, retried: true, task: next, attempt: next.attempt }
-        } catch (e) {
-          return { ok: false, error: (e as Error).message, code: 'RETRY_FAILED' }
-        }
-      }
-
-      // ── 查询 ──
-      if (args.id) {
-        const t = getTask(rt.db, str(args.id))
-        return t ? { ok: true, task: t } : { ok: false, error: '没有该任务' }
-      }
-      let rows = listTasks(rt.db, num(args.limit, 20))
-      if (args.status) rows = rows.filter((t) => t.status === str(args.status))
-      return {
-        ok: true,
-        total: rows.length,
-        stats: taskStats(rt.db),
-        tasks: rows.map((t) => ({
-          id: t.id, kind: t.kind, status: t.status, progress: t.progress,
-          stage: t.stage, error: t.error, createdAt: t.createdAt,
-          retryOf: t.retryOf, attempt: t.attempt,
-        })),
       }
     },
   })
@@ -1037,6 +1052,7 @@ export function registerTools(
           const text = exportDocMd(rt.db, slug)
           if (args.out) {
             const out = str(args.out)
+            assertSafePath(out, [rt.paths.kbRoot, rt.paths.projectRoot, os.tmpdir()])
             fsWrite(out, text)
             return { ok: true, file: out, slug, bytes: Buffer.byteLength(text, 'utf8') }
           }
@@ -1044,6 +1060,7 @@ export function registerTools(
         }
         if (args.out) {
           const out = str(args.out)
+          assertSafePath(out, [rt.paths.kbRoot, rt.paths.projectRoot, os.tmpdir()])
           const w = exportToFile(rt.db, out, fmt)
           return { ok: true, ...w, format: fmt }
         }
@@ -1082,8 +1099,11 @@ export function registerTools(
       let text = str(args.text)
       if (!text && args.file) {
         const f = str(args.file)
-        try { text = fsRead(f) } catch (e) {
-          return { ok: false, error: { code: 'READ_FAILED', message: (e as Error).message } }
+        try {
+          assertSafePath(f, [rt.paths.kbRoot, rt.paths.projectRoot, os.tmpdir()])
+          text = fsRead(f)
+        } catch (e) {
+          return { ok: false, error: { code: (e as { code?: string }).code ?? 'READ_FAILED', message: (e as Error).message } }
         }
       }
       if (!text.trim()) return { ok: false, error: '没有可导入的内容（给 text 或 file）' }
@@ -1135,7 +1155,13 @@ export function registerTools(
         }
         if (act === 'create') {
           const out = backupCreate(rt.paths, str(args.note) || 'agent 手动备份')
-          return { ok: true, created: out, backups: backupList(rt.paths) }
+          // 建完立刻按设置保留份数清理更旧的（2026-12-23：备份曾累积到 27 MB / 9 份）。
+          let pruned: ReturnType<typeof backupPrune> | null = null
+          try {
+            const keep = readSettings(rt.db).backupKeep
+            if (keep > 0) pruned = backupPrune(rt.paths, keep)
+          } catch { /* 清理失败不影响本次备份 */ }
+          return { ok: true, created: out, pruned, backups: backupList(rt.paths) }
         }
         if (act === 'restore') {
           const name = str(args.name)

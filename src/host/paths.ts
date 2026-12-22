@@ -46,10 +46,77 @@ export interface Config {
    * **加这一项是为了「DB 放哪」能一句话改**，不必写指针文件。
    */
   storageRoot?: string
+  /**
+   * Git 仓库根（`hd_changes` 用它判断「谁在哪个提交里改的文件」）。
+   *
+   * 留空时自动在 `projectRoot` 及其向上若干级找 `.git`。
+   * 为什么要单独配：本项目的阶段目录（`待审查`/`已上传`）在 `projectRoot`，
+   * 而真正的 git 仓库可能在 `_系统/发布副本/...` —— 不配就会永远 `gitAvailable=false`。
+   */
+  gitRoot?: string
   /** 面板端口（仅独立面板需要，内嵌面板不用）。 */
   port?: number
   /** 是否随插件加载启动独立面板。默认 false（内嵌面板是主入口）。 */
   autoServe?: boolean
+}
+
+/**
+ * 解析 Git 仓库根。
+ *
+ * 顺序：**显式配置 > 从 projectRoot 向上找 `.git`**。
+ *
+ * 为什么需要向上找：本项目的阶段目录在 `projectRoot`（`...\汉化`），
+ * 而 git 仓库可能在子目录（`_系统\发布副本\...`），也可能在上一层。
+ * 早先直接用 `projectRoot` 跑 `git rev-parse` → 永远 false，
+ * `hd_changes` 的 git 加成等于没有。向上找 12 级足够覆盖常见布局，
+ * 且**只读探测**（只看 `.git` 是否存在，不执行仓库内代码）。
+ */
+export function resolveGitRoot(config: Config = {}, projectRootDir = ''): string | null {
+  const cfg = typeof config.gitRoot === 'string' ? config.gitRoot.trim() : ''
+  if (cfg) return fs.existsSync(cfg) ? cfg : null
+  const env = typeof process.env['HD_GIT_ROOT'] === 'string'
+    ? process.env['HD_GIT_ROOT'].trim() : ''
+  if (env) return fs.existsSync(env) ? env : null
+  if (!projectRootDir) return null
+
+  // 先向上找：projectRoot 自身或其祖先里有 .git 时，它是最贴近的仓库。
+  let cur = projectRootDir
+  for (let i = 0; i < 12; i++) {
+    if (fs.existsSync(path.join(cur, '.git'))) return cur
+    const up = path.dirname(cur)
+    if (up === cur) break
+    cur = up
+  }
+
+  /**
+   * 再向下找：本项目的目录结构是
+   *   `汉化/_系统/发布副本/localization-projects/<repo>`（真正的译文仓库）
+   *   `汉化/_系统/插件源码/handian`（插件仓库，不是译文仓库）
+   * 两个都可能含 `.git`，所以**不能见一个就返回** —— 优先选根目录下
+   * 有 `待审查`/`已上传`/`知识库` 的仓库，那才是 hd_changes 关心的译文快照。
+   */
+  const found: string[] = []
+  const walk = (dir: string, depth: number): void => {
+    if (depth > 6) return
+    let entries: fs.Dirent[]
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }) } catch { return }
+    if (entries.some((e) => e.name === '.git')) found.push(dir)
+    for (const e of entries) {
+      if (!e.isDirectory() || e.name === 'node_modules' || e.name === '.git') continue
+      walk(path.join(dir, e.name), depth + 1)
+    }
+  }
+  walk(projectRootDir, 0)
+  if (!found.length) return null
+  const score = (root: string): number => {
+    let n = 0
+    for (const marker of ['待审查', '已上传', '知识库', '待处理']) {
+      if (fs.existsSync(path.join(root, marker))) n += 1
+    }
+    return n
+  }
+  const ranked = found.map((x) => ({ x, s: score(x) })).sort((a, b) => b.s - a.s)
+  return ranked[0]!.x
 }
 
 export interface Paths {
@@ -63,7 +130,6 @@ export interface Paths {
   versionsDir: string
   backupsDir: string
   reviewDir: string
-  tasksDir: string
   /**
    * 项目根（译文/待汉化所在的那一级）。
    *
@@ -72,6 +138,13 @@ export interface Paths {
   projectRoot: string
   /** 项目根的来源，供诊断（`config` / `env` / `pointer` / `workspace` / `derived` / `cwd`）。 */
   projectRootSource: 'config' | 'env' | 'pointer' | 'workspace' | 'derived' | 'cwd'
+  /**
+   * Git 仓库根（**可能等于或不同于 projectRoot**）。
+   *
+   * `null` 表示没找到（没有装 git、不是仓库、或向上找遍了都没有）。
+   * 由 `resolveGitRoot()` 解析；`hd_changes` 只在它非空时给 git 加成。
+   */
+  gitRoot: string | null
   /** 位置来源，供诊断与面板显示。 */
   source: 'config' | 'pointer' | 'default'
 }
@@ -348,6 +421,7 @@ export function resolvePaths(config: Config = {}): Paths {
     kbRoot,
     projectRoot: pr.root,
     projectRootSource: pr.source,
+    gitRoot: resolveGitRoot(config, pr.root),
     derivedDir,
     databaseDir,
     dbPath: path.join(databaseDir, 'handian.db'),
@@ -355,7 +429,6 @@ export function resolvePaths(config: Config = {}): Paths {
     versionsDir: path.join(derivedDir, 'versions'),
     backupsDir: path.join(derivedDir, 'backups'),
     reviewDir: path.join(derivedDir, 'review'),
-    tasksDir: path.join(derivedDir, 'tasks'),
     source: loc.source,
   }
 }
@@ -363,7 +436,7 @@ export function resolvePaths(config: Config = {}): Paths {
 /** 确保派生目录存在。 */
 export function ensureDirs(p: Paths): void {
   for (const dir of [
-    p.derivedDir, p.databaseDir, p.versionsDir, p.backupsDir, p.reviewDir, p.tasksDir,
+    p.derivedDir, p.databaseDir, p.versionsDir, p.backupsDir, p.reviewDir,
   ]) {
     fs.mkdirSync(dir, { recursive: true })
   }

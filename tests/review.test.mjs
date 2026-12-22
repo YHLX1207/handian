@@ -26,7 +26,6 @@ const model = await imp('model.js')
 const store = await imp('store.js')
 const review = await imp('review.js')
 const docvers = await imp('docvers.js')
-const tasks = await imp('tasks.js')
 
 /** 建一个隔离的临时知识库。 */
 function fresh() {
@@ -44,7 +43,6 @@ function fresh() {
     versionsDir: path.join(kb, '.hd', 'versions'),
     backupsDir: path.join(kb, '.hd', 'backups'),
     reviewDir: path.join(kb, '.hd', 'review'),
-    tasksDir: path.join(kb, '.hd', 'tasks'),
   }
   const db = dbMod.openDb(paths.dbPath)
   return { root, kb, paths, db, cleanup: () => { dbMod.closeDb(); fs.rmSync(root, { recursive: true, force: true }) } }
@@ -176,45 +174,5 @@ test('版本：回退也是追加，回退前存恢复点', () => {
     // 版本数应增加（回退是追加）
     const after = docvers.listVersions(c.db, 'v1')
     assert.ok(after.length > stamps.length, '回退应追加新版本')
-  } finally { c.cleanup() }
-})
-
-test('任务：重试另起新任务并保留谱系', () => {
-  const c = fresh()
-  try {
-    const t = tasks.createTask(c.db, 'scan', { foo: 1 })
-    tasks.startTask(c.db, t.id)
-    tasks.failTask(c.db, t.id, 'boom')
-    const next = tasks.retryTask(c.db, t.id)
-    assert.notEqual(next.id, t.id, '应另起任务')
-    assert.equal(next.retryOf, t.id)
-    assert.equal(next.attempt, 2)
-    assert.equal(tasks.getTask(c.db, t.id).status, 'failed', '原任务状态不被覆盖')
-  } finally { c.cleanup() }
-})
-
-test('任务：运行中不能重试；崩溃恢复把 running 标成 interrupted', () => {
-  const c = fresh()
-  try {
-    const t = tasks.createTask(c.db, 'scan')
-    tasks.startTask(c.db, t.id)
-    assert.throws(() => tasks.retryTask(c.db, t.id), /正在运行/)
-    const n = tasks.recoverStale(c.db)
-    assert.equal(n, 1)
-    assert.equal(tasks.getTask(c.db, t.id).status, 'interrupted')
-  } finally { c.cleanup() }
-})
-
-test('任务：日志与进度可查、可取消', () => {
-  const c = fresh()
-  try {
-    const t = tasks.createTask(c.db, 'scan')
-    tasks.startTask(c.db, t.id)
-    tasks.logTask(c.db, t.id, '读译文条目', 30)
-    const got = tasks.getTask(c.db, t.id)
-    assert.equal(got.progress, 30)
-    assert.equal(got.stage, '读译文条目')
-    assert.ok(tasks.cancelTask(c.db, t.id))
-    assert.equal(tasks.isCancelled(c.db, t.id), true)
   } finally { c.cleanup() }
 })

@@ -25,7 +25,6 @@ import { incrementalStatus, runIncremental, resetIncremental } from './increment
 import { listVersions, restore, structuredVersions } from './docvers.ts'
 // ⚠️ `stats` 必须改名：`store.ts` 也导出了 `stats` —— 同名会造成**重复绑定**，
 // ESM 直接语法错，插件整个加载不起来（构建不做类型检查，所以要到运行时才炸）。
-import { listTasks, cancelTask, retryTask, stats as taskStats } from './tasks.ts'
 import {
   businessCounts,
   createBackup,
@@ -47,6 +46,7 @@ import {
   sourceDir as modscanSourceDir,
 } from './modscan.ts'
 import { diffVersions as modDiffVersions } from './moddiff.ts'
+import { coverage as modProfileCoverage, draftProfile as modProfileDraft } from './modprofile.ts'
 import { renderRules, rulesTable } from './rules.ts'
 
 /**
@@ -708,7 +708,10 @@ export function buildRoutes(rt: () => Runtime, ctx?: unknown): RouteSpec[] {
         }
         const dryRun = body?.dryRun !== false
         const maxNew = Number(body?.maxNew ?? 10) || 10
-        const out = runIncremental(r.db, r.paths, { dryRun, maxNew })
+        const out = runIncremental(r.db, r.paths, {
+          dryRun, maxNew,
+          keepDays: (() => { try { return readSettings(r.db).findingsKeepDays } catch { return 30 } })(),
+        })
         /*
          * **把 dryRun 回吐出来**。
          *
@@ -726,57 +729,6 @@ export function buildRoutes(rt: () => Runtime, ctx?: unknown): RouteSpec[] {
             : '已真跑：新发现的问题已写入审核队列。',
           status: incrementalStatus(r.db),
         }
-      },
-    },
-    {
-      method: 'GET',
-      path: '/handian/api/tasks',
-      handler: (req) => {
-        const r = rt()
-        return {
-          ok: true,
-          tasks: listTasks(r.db, Number(q(req, 'limit') || 20) || 20),
-          // 按状态计数（面板要显示「运行中 N / 失败 N」）
-          stats: taskStats(r.db),
-        }
-      },
-    },
-    {
-      method: 'POST',
-      path: '/handian/api/tasks',
-      /**
-       * 任务控制：**取消**与**重试**。
-       *
-       * 为什么必须在这层做：长任务（提炼/起草/批量翻译）跑在后台，
-       * 用户唯一的干预手段就是这两个动作。没有它们，任务只能等它自己跑完
-       * 或杀进程 —— 而杀进程会留下一个 `running` 的假任务。
-       *
-       * `cancel` 只**置标记**（`status='cancelled'`），由执行体自己查
-       * `isCancelled()` 后尽快 return —— 不强杀，以免留下写了一半的状态。
-       */
-      handler: (_req, body) => {
-        const r = rt()
-        const act = String(body?.action ?? '')
-        const id = String(body?.id ?? '')
-        if (!id) return { ok: false, error: '需要 id' }
-        if (act === 'cancel') {
-          const done = cancelTask(r.db, id)
-          return {
-            ok: true, cancelled: done,
-            note: done ? '已置取消标记；执行体会尽快停下' : '该任务不在可取消状态（可能已完成）',
-            stats: taskStats(r.db),
-          }
-        }
-        if (act === 'retry') {
-          try {
-            // 重试**另起新任务**并记谱系（`retry_of` / `attempt`），不覆盖历史
-            const next = retryTask(r.db, id)
-            return { ok: true, taskId: next.id, attempt: next.attempt, stats: taskStats(r.db) }
-          } catch (e) {
-            return { ok: false, error: (e as Error).message, code: 'RETRY_FAILED' }
-          }
-        }
-        return { ok: false, error: `未知动作：${act}（cancel / retry）` }
       },
     },
     {
@@ -1007,7 +959,12 @@ export function buildRoutes(rt: () => Runtime, ctx?: unknown): RouteSpec[] {
         try {
           if (act === 'create') {
             const out = createBackup(r.paths, String(body?.note ?? '手动备份'))
-            return { ok: true, created: out, backups: listBackups(r.paths) }
+            let pruned: ReturnType<typeof pruneBackups> | null = null
+            try {
+              const keep = readSettings(r.db).backupKeep
+              if (keep > 0) pruned = pruneBackups(r.paths, keep)
+            } catch { /* 清理失败不影响本次备份 */ }
+            return { ok: true, created: out, pruned, backups: listBackups(r.paths) }
           }
           if (act === 'restore') {
             const name = String(body?.name ?? '')
@@ -1095,6 +1052,51 @@ export function buildRoutes(rt: () => Runtime, ctx?: unknown): RouteSpec[] {
           return { ok: true, ...modDiffVersions(full(a), full(b)) }
         } catch (e) {
           return { ok: false, error: (e as Error).message, code: 'MODDIFF_FAILED' }
+        }
+      },
+    },
+    {
+      method: 'GET',
+      path: '/handian/api/modprofile',
+      /**
+       * 模组档案覆盖检查 / 事实生成（不调模型）。
+       *
+       * `?action=coverage` 列在办模组与档案状态；`?action=draft&file=...&dryRun=1`
+       * 生成正文预览。写候选走 POST（与 `hd_modprofile` 共用实现）。
+       */
+      handler: (req) => {
+        const r = rt()
+        const act = q(req, 'action') || 'coverage'
+        try {
+          if (act === 'coverage') return { ok: true, ...modProfileCoverage(r.paths) }
+          if (act === 'draft') {
+            const file = q(req, 'file')
+            if (!file) return { ok: false, error: 'draft 需要 file' }
+            const out = modProfileDraft(r.db, r.paths, file, {
+              dryRun: q(req, 'dryRun') !== '0', actor: 'web',
+            })
+            return { ok: true, ...out }
+          }
+          return { ok: false, error: `未知 action：${act}` }
+        } catch (e) {
+          return { ok: false, error: (e as Error).message, code: (e as { code?: string }).code ?? 'MODPROFILE_FAILED' }
+        }
+      },
+    },
+    {
+      method: 'POST',
+      path: '/handian/api/modprofile',
+      handler: (_req, body) => {
+        const r = rt()
+        const file = String(body?.file ?? '')
+        if (!file) return { ok: false, error: '需要 file' }
+        try {
+          const out = modProfileDraft(r.db, r.paths, file, {
+            dryRun: body?.dryRun === true, force: body?.force === true, actor: 'web',
+          })
+          return { ok: true, ...out }
+        } catch (e) {
+          return { ok: false, error: (e as Error).message, code: (e as { code?: string }).code ?? 'MODPROFILE_FAILED' }
         }
       },
     },

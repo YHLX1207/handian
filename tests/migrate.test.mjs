@@ -32,7 +32,7 @@ function fresh() {
     derivedDir: path.join(kb, '.hd'),
     dbPath: path.join(kb, '.hd', 't.db'),
     manifestPath: path.join(kb, '.hd', 'sources.yml'),
-    versionsDir: '', backupsDir: '', reviewDir: '', tasksDir: '',
+    versionsDir: '', backupsDir: '', reviewDir: '',
   }
   fs.mkdirSync(path.join(paths.derivedDir, 'review'), { recursive: true })
   fs.mkdirSync(path.join(paths.derivedDir, 'incr'), { recursive: true })

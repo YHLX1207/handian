@@ -35,15 +35,87 @@ const GENERIC = new Set([
   'name', 'type', 'value', 'size', 'color', 'colour', 'water', 'power',
 ])
 
+/**
+ * 通用 UI / 属性 / 职业词（2026-12-23 扩充，依据一次真实预演：16 个候选里
+ * 15 个是这类词，直接入库会污染术语库）。
+ *
+ * 判据：它们不是项目专有术语，而是普通英语单词或通用界面标签；
+ * 每次翻译都可以也应当按上下文处理，写死会与语境冲突。
+ * 这里按小写精确匹配；**不**拦截多词专名与带数字的型号。
+ */
+const GENERIC_EXTRA = new Set([
+  'tools', 'unassigned', 'wheelchair', 'neck', 'scarf', 'edit', 'hotheaded',
+  'farmer', 'cook', 'unknown', 'age', 'automatic', 'materials', 'active',
+  'missing', 'tool', 'item', 'items', 'object', 'objects', 'player', 'npc',
+  'health', 'hunger', 'thirst', 'fatigue', 'stress', 'pain', 'weight',
+  'temperature', 'condition', 'quality', 'amount', 'count', 'level', 'rate',
+  'time', 'date', 'day', 'days', 'hour', 'hours', 'minute', 'seconds',
+  'enable', 'enabled', 'disable', 'disabled', 'show', 'hide', 'visible',
+  'select', 'selected', 'confirm', 'apply', 'reset', 'clear', 'delete',
+  'save', 'load', 'start', 'stop', 'pause', 'resume', 'running', 'stopped',
+  'ready', 'waiting', 'complete', 'completed', 'done', 'finish', 'finished',
+  'light', 'heavy', 'small', 'large', 'big', 'tiny', 'fast', 'slow', 'new',
+  'old', 'good', 'bad', 'best', 'worst', 'common', 'rare', 'epic', 'legendary',
+  'male', 'female', 'gender', 'skin', 'face', 'head', 'hair', 'eyes', 'body',
+  'arm', 'arms', 'leg', 'legs', 'feet', 'hand', 'hands', 'torso', 'back',
+  'shirt', 'pants', 'hat', 'shoes', 'gloves', 'jacket', 'coat', 'dress',
+  'food', 'drink', 'weapon', 'weapons', 'ammo', 'armor', 'armour', 'clothing',
+  'container', 'storage', 'inventory', 'map', 'vehicle', 'car', 'truck',
+])
+
+/** 整句 / 描述性短语：不是术语，不应该入库。 */
+function isSentenceLike(en: string): boolean {
+  const s = en.trim()
+  if (/[.!?]$/.test(s)) return true
+  if (/[,;:]/.test(s)) return true
+  // 4 个以上英文单词大概率是整句或描述性短语
+  if (s.split(/\s+/).length > 4) return true
+  return false
+}
+
 function isCandidate(en: string, zh: string): boolean {
   if (!en || !zh) return false
   if (en.length < 3 || en.length > 40) return false
   if (/[.!?]$/.test(en.trim())) return false          // 整句
   if (/[<>%{}[\]]/.test(en)) return false             // 富文本 / 占位符
-  if (en.split(/\s+/).length > 4) return false        // 太长，多半是句子
-  if (GENERIC.has(en.trim().toLowerCase())) return false
+  // 4 个及以上英文词基本都是描述性短语/句子；型号串除外（含数字）
+  if (en.split(/\s+/).length > 3 && !/\d/.test(en)) return false
+  // 冠词开头（`An innate activity preference`）不是术语
+  if (/^(a|an|the)\s/i.test(en.trim())) return false
+  if (isSentenceLike(en)) return false
+  const low = en.trim().toLowerCase()
+  if (GENERIC.has(low) || GENERIC_EXTRA.has(low)) return false
+  // 纯颜色词 / 连接词
+  if (VISUAL_WORDS.has(low)) return false
+  /**
+   * **单个英文单词一律不进候选**（2026-12-23）。
+   *
+   * 依据：收紧后仍出 200 条，全是 `Mount`/`Barrel`/`Explosion`/`Receiver` 这类
+   * 普通名词——它们是项目专有术语还是通用词，**只能由人裁定**，不是靠频次能推出来的。
+   * 自动入库会与语境冲突（例如 `Barrel` 在枪上是枪管、在容器上是桶）。
+   * 多词专名（`Grappling Hook`）、带数字/型号（`M9 Pistol`、`7.62x51mm`）才值得自动提。
+   */
+  const words = en.trim().split(/\s+/)
+  if (words.length < 2 && !/\d/.test(en)) return false
+  /**
+   * **动作/配方串**不进候选：`Open Box (20 Rounds)`、`Open Gun Case`、
+   * `Make .300 BLK`。这类是 Recipes/ContextMenu 的动作文本，不是术语；
+   * 它们的译法由《弹药容器动作统一格式》等规则约束，不该固化进术语表。
+   */
+  if (/[()]/.test(en)) return false
+  /**
+   * **译文与原文相同**（纯型号/代号原样保留，如 `GEN M3` → `GEN M3`）：不是译名，
+   * 入库没有约束意义；它们靠 `保留拉丁词` 规则，不需要术语表。
+   */
+  if (en.trim().toLowerCase() === zh.trim().toLowerCase()) return false
+  if (/^(open|pack|make|assemble|disassemble|convert|fill|add|remove|take|put|place|unpack|load|unload|use|repair|craft|build|insert|insert\b)\b/i.test(en.trim())) return false
   return true
 }
+
+const VISUAL_WORDS = new Set([
+  'red', 'blue', 'green', 'white', 'yellow', 'black', 'orange', 'purple',
+  'pink', 'gray', 'grey', 'brown',
+])
 
 /** 挖候选。 */
 export function mine(p: Paths, opts: { minCount?: number; limit?: number } = {}): Candidate[] {

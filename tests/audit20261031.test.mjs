@@ -50,8 +50,7 @@ function fresh() {
     versionsDir: path.join(kb, '.hd', 'versions'),
     backupsDir: path.join(kb, '.hd', 'backups'),
     reviewDir: path.join(kb, '.hd', 'review'),
-    tasksDir: path.join(kb, '.hd', 'tasks'),
-    source: 'default',
+      source: 'default',
     projectRootSource: 'config',
   }
   fs.mkdirSync(paths.databaseDir, { recursive: true })

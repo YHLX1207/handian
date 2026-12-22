@@ -1,0 +1,87 @@
+# 更新日志
+
+本文件记录汉典（Handian）的**实质性变化**。格式按版本倒序，类型分组参考 Keep a Changelog。
+
+## 2.0.0 — 2026-12-23
+
+这一版是**破坏性**的：删掉了汉典自带的 LLM 与长任务系统，工具从 27 个降到 25 个，
+设置从 19 项降到 15 项，数据库 schema 升到 v5。升级后需要重新加载插件。
+
+### 移除
+
+- **内置 LLM**（`llm.ts` / `distill.ts` / `translator.ts` / `moddraft.ts` 的模型部分）。
+  依据：累计只产生 4 条知识点候选、**0 条被采纳**；50 篇 LLM 草稿档案从未参与翻译
+  （`hd_prep` 过滤 `status: draft`），其中 203 条是模型自述「不知道」。
+- 工具 `hd_llm`（模型用量记账）、`hd_distill`（会话提炼）。
+- 路由 `GET/POST /api/distill`、`GET/POST /api/llm`，以及 `/api/moddraft` 的 draft/recheck。
+- 6 个设置项：`distillEnabled` / `distillBaseURL` / `distillModel` / `distillApiKeyEnv` /
+  `distillMinChars` / `distillMaxItems`。
+- 数据库 `llm_calls` 表、`.hd/distill` 运行记录。
+- **长任务系统**（`tasks.ts`、`hd_tasks`、`/api/tasks`、面板「任务」区、`tasks` 表）。
+  依据：移除 LLM 后 `beginTask` 已无任何生产者，是纯死代码。
+- 面板的「提炼」与「LLM 用量」两个区块。
+- `hd_auto` 的 `useLlm` / `tokenBudget` 参数（它现在是纯确定性流水线）。
+
+### 新增
+
+- **`hd_modprofile`**：模组档案的**事实生成 + 覆盖检查**，把档案维护变成可度量的日常工作。
+  - `action=coverage` 列出所有在办模组，按 `hd_prep` 同一判据（文件名或标题行含 workshop id）
+    报 `maintained / draft / missing`；
+  - `action=draft` 生成档案候选：条目数、界面域分布、术语库已声明译法、
+    原版语料查不到的英文、本文件内多译、跨文件分歧 —— **全部是算出来的事实**；
+    「核心设定」留空待人补，不再让模型编玩法；
+  - 批量入口 `draftMissing()` 一次补齐所有缺档案的模组（复用一次解析结果）。
+- **`hd_moddiff`**：模组升级的纯事实对比（原 `hd_moddraft action=diff`）。
+- 路由 `GET/POST /api/modprofile`。
+- 设置 `backupKeep`（备份保留份数，create 后自动清理）与 `findingsKeepDays`
+  （增量指纹「已消失」记录保留天数）。
+- `lint.mjs`：零依赖静态检查（未使用 import / 导入路径不存在 / 死导出 / `any` 与空 catch 计数 /
+  超大文件）。`pnpm run lint`。
+- `gitRoot` 配置与自动发现：`hd_changes` 的 git 加成现在真的生效
+  （本项目译文仓库在 `_系统/发布副本/…`，早先永远 `gitAvailable=false`）。
+
+### 修复
+
+- **R19 跨文件多译噪声**（合并 `已上传` 后曾从 20 组涨到 214 组）：
+  - 纯颜色词与连接词（`Red`/`Blue`/`and`/`other` 等）不再纳入；
+  - 跨模组同词、且各模组内部译法唯一时不再报（那是不同模组的语境差异）；
+  - 只有**同一模组内部**出现多译才作为可裁决问题。
+  实测：214 组 → **7 组**。
+- **`hd_incremental` 指纹漂移**：
+  - coverage 的两个发现（原版语料 / 术语库）早先 identity 都是 `coverage:file=xxx`，
+    同一文件的两个问题撞成一条（skipped 里能看到同一文件两次）。现在带 `vanilla` / `term` 前缀。
+  - R19 的 identity 早先拼入了当前译文变体列表 → 改一处译法就变成「新问题」。
+    现在只用 `r19:en=英文`，变体变化视为内容更新。
+  - 新增长期消失指纹的自动清理，避免污染 known/active 统计。
+- **`hd_learn` 噪声**：预演曾给出 200 个候选，其中 `Tools`/`Unassigned`/`Edit`/`Cook` 这类
+  通用词与整句 `An innate activity preference` 会被直接写进术语库。现在过滤：
+  单字普通词、通用 UI/属性词、颜色词、整句、动作/配方串（`Open Box (20 Rounds)`）、
+  以及译文与原文相同的条目。实测 215 → **132**，且全部是多词术语或型号。
+- **备份无限增长**：`.hd/backups` 曾累积 9 份 / 27 MB，`pruneBackups` 只能手动调。
+  现在 `create` 后按 `backupKeep` 自动清理。
+- **`hd_export` / `hd_import` 的任意路径**：`out` 与 `file` 现在限制在知识库根、
+  项目根或系统临时目录内，越界返回 `PATH_FORBIDDEN`。
+- **档案标题过长**：多模组合集文件（18 个模组）拼接全部模组名会超过 Windows 路径上限
+  （实测 `ENOENT`）。标题最多列 2 个模组 + 数量，完整列表在正文。
+
+### 变更
+
+- `hd_auto` 的空缺条目现在记为 `unfilled` 并以「无翻译记忆可用，交由人工或 agent 补译」
+  写进护照；不再有 `llm-drafted` / `llm-failed` 状态。
+- 工作协议（`/hd` 唤醒后注入）的收尾清单：模组档案改为
+  `hd_modprofile action=coverage` → `draft`，并要求**覆盖率回到 100%**。
+- 版本号 1.11.0 → 2.0.0（破坏性变更）。
+
+## 1.11.0 — 2026-12-22
+
+- `hd_prep` 不再按档案正文里的 workshop id 匹配档案（`3782393792` 曾被错配到
+  Adaptive Wear System 的档案）。
+- 审核队列清理：37 条通过、7 条拒绝，知识 134 → 171 篇。
+- `Farming` 术语按用户裁定由「农业」改为「耕作」。
+
+## 1.10.0 — 2026-12-16
+
+- `/hd <路径…>` 工作模式与三处隔离（命令 / 工具 / 注入）。
+- 批量任务改为有序队列（一次一个文件，前一个零 error 才进下一个）。
+
+更早的版本见仓库提交历史。

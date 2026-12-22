@@ -195,9 +195,46 @@ function ownPairs(file: string): Array<{ en: string; zh: string }> {
   return out
 }
 
+/**
+ * 解析 prep 目标文件。
+ *
+ * 支持三种写法：
+ *   ① 绝对路径；
+ *   ② 相对项目根的路径（`待审查/新译/xxx.json`）；
+ *   ③ **裸文件名**（`xxx.json`）—— 在待处理/待审查/待上传/已上传 各阶段中查找。
+ *     同一个文件可能同时存在于多个阶段（历史归档），按管线阶段从新到旧取第一个：
+ *     `待处理/新译 > 待处理/回流 > 待审查 > 待上传 > 已上传`。
+ *
+ * 为什么需要裸文件名：用户和 agent 经常只记得 workshop id，不想拼阶段目录；
+ * 早先会拼成 `项目根/xxxx.json` 然后报「不存在」，体验很差。
+ */
+export function resolvePrepFile(p: Paths, file: string): string {
+  if (path.isAbsolute(file)) return file
+  const direct = path.join(projectRoot(p), file)
+  if (fs.existsSync(direct)) return direct
+  const name = path.basename(file)
+  if (name !== file.replace(/[\\/]/g, '')) return direct // 确实给了相对子路径，不猜
+  const stages = ['待处理/新译', '待处理/回流', '待审查', '待上传', '已上传']
+  for (const stage of stages) {
+    const dir = path.join(projectRoot(p), stage)
+    if (!fs.existsSync(dir)) continue
+    const hits: string[] = []
+    const walk = (d: string): void => {
+      for (const ent of fs.readdirSync(d, { withFileTypes: true })) {
+        const full = path.join(d, ent.name)
+        if (ent.isDirectory()) walk(full)
+        else if (ent.name === name) hits.push(full)
+      }
+    }
+    walk(dir)
+    if (hits.length) return hits[0]!
+  }
+  return direct
+}
+
 /** 生成上下文包。 */
 export function buildPrep(p: Paths, file: string, opts: { keepSelf?: boolean } = {}): PrepPack {
-  const abs = path.isAbsolute(file) ? file : path.join(projectRoot(p), file)
+  const abs = resolvePrepFile(p, file)
   const name = path.basename(abs)
   const folder = path.basename(path.dirname(abs))
   const own = ownPairs(abs)
@@ -232,13 +269,15 @@ export function buildPrep(p: Paths, file: string, opts: { keepSelf?: boolean } =
   const terms: Array<{ en: string; zh: string }> = []
   for (const e of own) {
     const declared = termMap.get(e.en.trim().toLowerCase())
-    if (declared) for (const zh of declared) terms.push({ en: e.en, zh })
+    if (declared) for (const zh of declared) {
+      if (!terms.some((x) => x.en === e.en && x.zh === zh)) terms.push({ en: e.en, zh })
+    }
     if (terms.length >= 20) break
   }
   if (profiles.length) {
     for (const prof of profiles) {
       for (const t of prof.terms) {
-        if (!terms.some((x) => x.en === t.en)) terms.push(t)
+        if (!terms.some((x) => x.en === t.en && x.zh === t.zh)) terms.push(t)
       }
     }
   }

@@ -39,7 +39,7 @@ function fresh() {
     derivedDir: path.join(kb, '.hd'),
     dbPath: path.join(kb, '.hd', 't.db'),
     manifestPath: path.join(kb, '.hd', 'sources.yml'),
-    versionsDir: '', backupsDir: '', reviewDir: '', tasksDir: '',
+    versionsDir: '', backupsDir: '', reviewDir: '',
   }
   fs.mkdirSync(paths.derivedDir, { recursive: true })
   const db = dbMod.openDb(paths.dbPath)

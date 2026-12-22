@@ -62,6 +62,8 @@ function migrate(db: Db): void {
   // v4（2026-12-23）：汉典自带的 LLM 已整体移除。
   //   清掉旧记账表与配套设置 —— 它们不再有任何读写方，留着只会让诊断误以为还有 LLM。
   try { db.exec('DROP TABLE IF EXISTS llm_calls') } catch { /* 老库有锁也先跳过 */ }
+  // v5：任务系统已删除（无生产者），清掉遗留表。
+  try { db.exec('DROP TABLE IF EXISTS tasks') } catch { /* 同上 */ }
   try { db.exec("DELETE FROM settings WHERE key LIKE 'distill%'") } catch { /* 同上 */ }
 
   const row = db.prepare(`SELECT value FROM meta WHERE key = 'schema_version'`).get() as

@@ -60,6 +60,7 @@ agent 按列表**一次处理一个文件**：每个都走 `hd_prep` → 翻译/
 | 审核队列 / 冲突合并 / 版本对比 | `hd_review` `hd_conflict` `hd_versions` |
 | 导入导出 / 备份 / 多知识库 / 设置 | `hd_export` `hd_import` `hd_backup` `hd_kb` `hd_settings` |
 | 界面域分析 / 规则对照 / 版本纯事实对比 | `hd_modscan` `hd_rules` `hd_moddiff` |
+| 模组档案事实生成 / 覆盖检查 | `hd_modprofile` |
 
 面板：DSH 输入框附近的「汉典」，含 10 个标签页（知识 / 审核 / 体检 / 对照 / 回流 / 版本 / 变更 / 设置 / 导入导出 / 统计）。
 
@@ -113,7 +114,7 @@ dsh plugin --profile desktop add file:<本包目录或 .tgz>
 
 ```powershell
 node build.mjs                       # .ts → lib/*.js（Node 内置类型剥离，零第三方依赖）
-node --test "tests/**/*.test.mjs"    # 577 项
+node --test "tests/**/*.test.mjs"    # 568 项
 node selfcheck.mjs                   # 39 项插件清单审计
 node tests/parity.mjs                # 18 项对照基线
 ```

@@ -32,7 +32,7 @@ function fixture() {
     derivedDir: path.join(kb, '.hd'),
     dbPath: path.join(kb, '.hd', 'x.db'),
     manifestPath: path.join(kb, '.hd', 'sources.yml'),
-    versionsDir: '', backupsDir: '', reviewDir: '', tasksDir: '',
+    versionsDir: '', backupsDir: '', reviewDir: '',
   }
   const writeResult = (name, entries) => {
     const obj = { M: { Tooltip: {} } }
@@ -145,7 +145,7 @@ test('真实数据对照：R19 与当前基线一致（2026-12-16）', async () 
     derivedDir: path.join(P.kbRoot, '.hd'),
     dbPath: path.join(P.kbRoot, '.hd', 'x.db'),
     manifestPath: path.join(P.kbRoot, '.hd', 'sources.yml'),
-    versionsDir: '', backupsDir: '', reviewDir: '', tasksDir: '',
+    versionsDir: '', backupsDir: '', reviewDir: '',
   })
   const r19 = r.findings.find((x) => x.check === 'r19')
   assert.ok(r19, '应有 R19 发现')

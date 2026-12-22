@@ -74,6 +74,16 @@ export const SCHEMA: Record<string, {
     desc: '一次导入的字节上限',
   },
 
+  // ── 派生数据保留 ──
+  backupKeep: {
+    type: 'int', def: '5', min: 1, max: 50,
+    desc: '备份保留份数（create 后自动清理更旧的）',
+  },
+  findingsKeepDays: {
+    type: 'int', def: '30', min: 0, max: 3650,
+    desc: '增量指纹里「已消失」记录保留天数（0=从不清理）',
+  },
+
 }
 
 /** 设置项名列表。 */
@@ -109,6 +119,8 @@ export function read(db: Db): {
   scanDetailLimit: number
   importMaxDocs: number
   importMaxBytes: number
+  backupKeep: number
+  findingsKeepDays: number
 } {
   const raw = allSettings(db, defaults())
   const bool = (k: string): boolean => String(raw[k]).toLowerCase() === 'true'
@@ -139,6 +151,8 @@ export function read(db: Db): {
     scanDetailLimit: int('scanDetailLimit'),
     importMaxDocs: int('importMaxDocs'),
     importMaxBytes: int('importMaxBytes'),
+    backupKeep: int('backupKeep'),
+    findingsKeepDays: int('findingsKeepDays'),
   }
 }
 

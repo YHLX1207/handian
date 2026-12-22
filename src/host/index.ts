@@ -30,7 +30,6 @@ import {
   type Paths,
 } from './paths.ts'
 import { syncFromDisk, recoverWriteIntents } from './store.ts'
-import { recoverStale } from './tasks.ts'
 import { registerTools } from './tools.ts'
 import { buildRoutes } from './route.ts'
 import { registerContextInjection, setDbGetter, belongsToProject, agentFromPayload } from './inject.ts'
@@ -92,17 +91,6 @@ export function getRuntime(config: Config = {}, log?: (m: string) => void): Runt
   const rec = recoverWriteIntents(db, paths)
   if (rec.recovered) {
     log?.(`处理了 ${rec.recovered} 条遗留写意图：${rec.details.join('；')}`)
-  }
-  // ①b **清理上次崩溃遗留的「运行中」任务**。
-  //     任务状态落 SQLite，进程死了它不会自己更新 —— 不清理的话面板会
-  //     永远显示一个假的「进行中」，分不清是死了还是还在跑。
-  //     只在这里（进程启动/首次连库）跑一次：跑多次会把刚建、还没起跑的
-  //     `queued` 误判成中断（`recoverStale` 只认 `running`，这里再加一层保险）。
-  try {
-    const stale = recoverStale(db)
-    if (stale) log?.(`清理了 ${stale} 个上次中断的遗留任务（标为 interrupted）`)
-  } catch (e) {
-    log?.(`遗留任务清理失败（不影响新任务）：${String((e as Error).message).slice(0, 60)}`)
   }
   // ② 同步一次磁盘（索引可能是空的，或者 .md 被外部改过）
   syncFromDisk(db, paths)

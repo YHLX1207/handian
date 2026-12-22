@@ -37,17 +37,27 @@ export interface IncrResult {
   vanished: Array<{ fingerprint: string; identity: string }>
 }
 
-/** 给一个发现项取「身份」。稳定、与顺序无关、变了就算新问题。 */
+/**
+ * 给一个发现项取「身份」。稳定、与顺序无关、**同一问题永远是同一个指纹**。
+ *
+ * 两个已修的漂移源（2026-12-23）：
+ *   ① coverage 有两个发现（原版语料 / 术语库），都用 check='coverage' + file，
+ *      早先 identity 都是 `coverage:file=xxx` → 同一个文件的两个发现撞成同一条，
+ *      后一个覆盖前一个（实测 skipped 里同一文件出现两次）。
+ *      现在 identity 带上**发现标题前缀**（vanilla/term），两者彻底分开。
+ *   ② R19 的旧 identity 把当前译文变体列表拼进去 → 改了一处译法，整组指纹就变，
+ *      旧问题 vanished、新问题重新入队。现在 identity 只用 `r19:en=英文`，
+ *      变体变化视为同一问题的**内容更新**，不再产生「新问题」。
+ */
 function itemIdentity(check: string, item: Record<string, unknown>): string {
   if ('en' in item) {
-    const vs = Array.isArray(item.variants)
-      ? (item.variants as Array<Record<string, unknown>>)
-          .map((v) => String(v.zh ?? ''))
-          .sort()
-      : []
-    return `${check}:en=${item.en}:${vs.join(',')}`
+    return `${check}:en=${item.en}`
   }
-  if ('file' in item) return `${check}:file=${item.file}`
+  if ('file' in item) {
+    // 优先用发现项自带的 identityKey（coverage 的两个发现各带 vanilla/term）
+    const kind = typeof item.identityKey === 'string' ? item.identityKey : ''
+    return `${check}:${kind ? kind + ':' : ''}file=${item.file}`
+  }
   if ('key' in item) return `${check}:key=${item.key}`
   if ('slug' in item) return `${check}:slug=${item.slug}`
   return `${check}:${JSON.stringify(item, Object.keys(item).sort()).slice(0, 200)}`
@@ -66,7 +76,10 @@ function iterItems(f: Finding): Array<{ item: Record<string, unknown>; whole: bo
 
 function titleFor(f: Finding, item: Record<string, unknown>): string {
   if ('en' in item) return `跨文件多译：${item.en}`
-  if ('file' in item) return `依据覆盖不足：${item.file}`
+  if ('file' in item) {
+    const kind = item.identityKey === 'term' ? '术语库' : item.identityKey === 'vanilla' ? '原版语料' : '依据'
+    return `依据覆盖不足（${kind}）：${item.file}`
+  }
   return String(f.title ?? '').slice(0, 80)
 }
 
@@ -96,10 +109,27 @@ function bodyFor(f: Finding, item: Record<string, unknown>): string {
 export function runIncremental(
   db: Db,
   p: Paths,
-  opts: { maxNew?: number; dryRun?: boolean; actor?: string } = {},
+  opts: { maxNew?: number; dryRun?: boolean; actor?: string; keepDays?: number } = {},
 ): IncrResult {
   const maxNew = opts.maxNew ?? 20
   const dryRun = opts.dryRun ?? false
+
+  /**
+   * 清理长期「已消失」的指纹（2026-12-23）。
+   *
+   * 为什么需要：旧指纹（R19 变体列表拼进 identity、coverage 的 file-only identity）
+   * 在升级后全部消失，若一直留着会污染 known/active 统计；而**当前仍在报的项**
+   * 无论多久都不能删——它们每次都会 `ON CONFLICT ... vanished_at=''` 续命。
+   * 只删 `vanished_at` 早于 N 天前的记录，N 由 `keepDays` 给（默认 30，0=不清理）。
+   * 只在**真跑**时清理；dryRun 不能有副作用。
+   */
+  const keepDays = opts.keepDays ?? 30
+  if (!dryRun && keepDays > 0) {
+    const cutoff = new Date(Date.now() - keepDays * 24 * 3600 * 1000).toISOString()
+    try {
+      db.prepare("DELETE FROM findings WHERE vanished_at != '' AND vanished_at < ?").run(cutoff)
+    } catch { /* 老库没有该列时忽略 */ }
+  }
 
   const knownRows = db.prepare('SELECT fingerprint, identity FROM findings').all() as Array<{
     fingerprint: string

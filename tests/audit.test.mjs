@@ -95,8 +95,6 @@ test('bug2：`resetIncremental` 真的被调用（不再是死代码）', () => 
 test('bug2：reset 清空 findings，但**不动 proposals/docs**（只清指纹）', async () => {
   const idx = await imp('index.js')
   const { registerTools } = await imp('tools.js')
-  const T = await imp('tasks.js')
-  void T
   const c = fresh()
   try {
     // 造两条指纹 + 一条候选
@@ -396,61 +394,6 @@ test('体验：hd_review 暴露 unreject，路由也认它', async () => {
     '路由应支持 POST（含 unreject）')
   idx.resetRuntime()
 })
-
-// ── 体验：hd_tasks 能取消/重试 ────────────────────────────────────
-
-test('体验：hd_tasks 暴露 cancel / retry', async () => {
-  const idx = await imp('index.js')
-  const { registerTools } = await imp('tools.js')
-  const tools = {}
-  registerTools({ register: (t) => { tools[t.name] = t; return () => { } } }, () => idx.getRuntime({}))
-  const tk = tools['hd_tasks']
-  assert.deepEqual(tk.parameters.properties.action.enum, ['cancel', 'retry'],
-    '**早先只能查、不能取消** —— agent 想中止长任务只能去点面板')
-  idx.resetRuntime()
-})
-
-test('体验：hd_tasks 的 cancel 真的置标记', async () => {
-  const idx = await imp('index.js')
-  const { registerTools } = await imp('tools.js')
-  const T = await imp('tasks.js')
-  const c = fresh()
-  try {
-    const tools = {}
-    registerTools({ register: (t) => { tools[t.name] = t; return () => { } } },
-      () => ({ db: c.db, paths: c.paths, config: {} }))
-    const h = T.beginTask(c.db, 'k', {})
-    const out = await tools['hd_tasks'].execute({ action: 'cancel', id: h.id })
-    assert.equal(out.ok, true)
-    assert.equal(out.cancelled, true)
-    assert.equal(T.isCancelled(c.db, h.id), true, '执行体应能查到已取消')
-    // 无 id / 不存在
-    assert.equal((await tools['hd_tasks'].execute({ action: 'cancel' })).ok, false)
-    const gone = await tools['hd_tasks'].execute({ action: 'cancel', id: 'task_nope' })
-    assert.equal(gone.ok, true)
-    assert.equal(gone.cancelled, false, '不存在时应返回 cancelled=false，而不是抛')
-  } finally { c.cleanup(); idx.resetRuntime() }
-})
-
-test('体验：hd_tasks 的 retry 另起新任务并记谱系', async () => {
-  const idx = await imp('index.js')
-  const { registerTools } = await imp('tools.js')
-  const T = await imp('tasks.js')
-  const c = fresh()
-  try {
-    const tools = {}
-    registerTools({ register: (t) => { tools[t.name] = t; return () => { } } },
-      () => ({ db: c.db, paths: c.paths, config: {} }))
-    const h = T.beginTask(c.db, 'k', { a: 1 })
-    h.fail('第一次失败')
-    const out = await tools['hd_tasks'].execute({ action: 'retry', id: h.id })
-    assert.equal(out.ok, true)
-    assert.notEqual(out.task.id, h.id, '**必须是新任务**')
-    assert.equal(out.task.retryOf, h.id)
-    assert.equal(out.attempt, 2)
-  } finally { c.cleanup(); idx.resetRuntime() }
-})
-
 
 // ── 本轮（第二轮全面分析）修的项 ───────────────────────────────────
 

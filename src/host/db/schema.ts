@@ -106,23 +106,6 @@ export const SCHEMA_STATEMENTS: string[] = [
    )`,
 
   // ── 任务（进度/日志/重试谱系）──
-  `CREATE TABLE IF NOT EXISTS tasks (
-     id         TEXT PRIMARY KEY,
-     kind       TEXT NOT NULL,
-     status     TEXT NOT NULL,
-     progress   INTEGER NOT NULL DEFAULT 0,
-     stage      TEXT NOT NULL DEFAULT '',
-     error      TEXT NOT NULL DEFAULT '',
-     input      TEXT NOT NULL DEFAULT '{}',
-     result     TEXT NOT NULL DEFAULT '',
-     logs       TEXT NOT NULL DEFAULT '[]',
-     retry_of   TEXT NOT NULL DEFAULT '',
-     attempt    INTEGER NOT NULL DEFAULT 1,
-     created_at TEXT NOT NULL,
-     updated_at TEXT NOT NULL
-   )`,
-  `CREATE INDEX IF NOT EXISTS idx_tasks_created ON tasks(created_at)`,
-
   // ── 设置（键值）──
   `CREATE TABLE IF NOT EXISTS settings (
      key   TEXT PRIMARY KEY,
@@ -170,5 +153,5 @@ export const SCHEMA_STATEMENTS: string[] = [
 /** 当前 schema 版本。改结构时 +1 并在 db.ts 里加迁移。 */
 // v2：`body_index` → `body_text`（正文双存，读走 SQLite）；新增 `write_intents`。
 // v3：新增 `llm_calls`（LLM 调用记账）。
-// v4（2026-12-23）：**移除汉典自带的 LLM**，drop `llm_calls`。
-export const SCHEMA_VERSION = 4
+// v4（2026-12-23）：**移除汉典自带的 LLM**，drop `llm_calls`；**删除长任务系统**，drop `tasks`。
+export const SCHEMA_VERSION = 5
