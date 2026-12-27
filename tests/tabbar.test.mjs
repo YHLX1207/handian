@@ -105,4 +105,8 @@ test('源码：标签元数据只有 TAB_LIST 一处，TabBar 使用 role/aria',
   assert.match(src, /role: 'tab'/)
   assert.match(src, /'aria-selected'/)
   assert.match(src, /'aria-controls'/)
+  assert.match(src, /const TAB_ICONS: Record<string, string\[\]> = \{/)
+  assert.match(src, /hd-tabbtn/)
+  assert.match(src, /hd-tabbar-compact/)
+  assert.match(src, /hd-tab-sep/)
 })

@@ -241,6 +241,25 @@
 .hd-tabbar { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 .hd-tabbar::-webkit-scrollbar { display: none; }
 .hd-tabbar > button { white-space: nowrap; flex: 0 0 auto; }
+/* 紧凑槽位：左右渐隐，提示还能横向滚 */
+.hd-tabbar-compact {
+  mask-image: linear-gradient(90deg, transparent 0, #000 10px, #000 calc(100% - 10px), transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 10px, #000 calc(100% - 10px), transparent 100%);
+}
+/* 页签交互：悬停、键盘焦点（选中态由内联样式给） */
+.hd-tabbtn { transition: color 120ms ease, background 120ms ease, border-color 120ms ease; }
+.hd-tabbtn:hover:not([aria-selected="true"]) {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+.hd-tabbtn:focus-visible {
+  outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-brand-primary));
+  outline-offset: -2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hd-tabbar { scroll-behavior: auto; }
+  .hd-tabbtn { transition: none; }
+}
 .hd-scroll { scrollbar-gutter: stable; scrollbar-width: thin; }
 .hd-scroll::-webkit-scrollbar { width: 9px; height: 9px; }
 .hd-scroll::-webkit-scrollbar-thumb {
@@ -349,18 +368,36 @@
             },
         bar: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' as const },
 
-        // ── 页签：药丸，透明底，选中用 interactive-bg-hover ──
+        // ── 页签：下划线式 + 图标（控制台/文档站风格）──
         tabBar: {
-          display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'nowrap' as const,
-          marginTop: '16px', paddingBottom: '8px', borderBottom: '1px solid ' + T.divider,
+          display: 'flex', alignItems: 'stretch', gap: '2px', flexWrap: 'nowrap' as const,
+          marginTop: '18px', borderBottom: '1px solid ' + T.divider,
+          overflowX: 'auto', overflowY: 'hidden',
+          scrollbarWidth: 'none' as const, scrollBehavior: 'smooth' as const,
         },
         tab: {
-          ...pill, height: '30px', padding: '0 13px', border: '1px solid transparent',
-          background: 'transparent', color: T.textDim, cursor: 'pointer', fontWeight: 400,
+          display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '7px',
+          height: '38px', padding: '0 12px', flex: '0 0 auto',
+          border: 'none', borderBottom: '2px solid transparent',
+          borderRadius: '8px 8px 0 0', background: 'transparent',
+          color: T.textDim, cursor: 'pointer', font: T.f13, fontWeight: 500,
+          whiteSpace: 'nowrap' as const,
+          transition: 'color 120ms ease, background 120ms ease, border-color 120ms ease',
         },
         tabOn: {
-          ...pill, height: '30px', padding: '0 13px', border: '1px solid transparent',
-          background: T.hover, color: T.text, cursor: 'pointer', fontWeight: 600,
+          display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '7px',
+          height: '38px', padding: '0 12px', flex: '0 0 auto',
+          border: 'none', borderBottom: '2px solid ' + T.accent,
+          borderRadius: '8px 8px 0 0',
+          background: 'color-mix(in srgb, ' + T.accent + ' 8%, transparent)',
+          color: T.text, cursor: 'pointer', font: T.f13, fontWeight: 600,
+          whiteSpace: 'nowrap' as const,
+          transition: 'color 120ms ease, background 120ms ease, border-color 120ms ease',
+        },
+        tabIcon: { width: '16px', height: '16px', flex: '0 0 auto', opacity: 0.9 },
+        tabSep: {
+          width: '1px', alignSelf: 'center', height: '18px', margin: '0 6px',
+          background: T.divider, flex: '0 0 auto',
         },
 
         // ── 控件 ──

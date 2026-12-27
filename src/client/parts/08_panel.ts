@@ -632,7 +632,7 @@
         ]
         const tabs = open
           ? h(TabBar, {
-              key: 'tabs', tabs: TABS, active: tab, S,
+              key: 'tabs', tabs: TABS, active: tab, compact: !initialOpen, S,
               onSelect: (id: string) => { setTab(id); pushToast('') },
             })
           : null
