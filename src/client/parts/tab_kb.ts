@@ -1,3 +1,4 @@
+        function loadTabKb(): void { void loadGroups(); if (query.trim()) void doSearch(query) }
         function renderTabKb(): any {
           let content: any = null
           if (doc && editMode) {

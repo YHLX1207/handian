@@ -28,4 +28,5 @@
 // @@PART:05_diff
 // @@PART:06_toast
 // @@PART:07_icon
+// @@PART:tab_bar
 // @@PART:08_panel

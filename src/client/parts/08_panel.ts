@@ -560,17 +560,8 @@
         useEffect(() => {
           if (!open) return
           report('tab', { id: tab })
-          // 页签 → 取数动作。新增页签只需在这里加一行。
-          const loaders: Record<string, () => void> = {
-            kb: () => { void loadGroups(); if (query.trim()) void doSearch(query) },
-            review: () => void loadReview(reviewStatus),
-            scan: () => void guard(async () => setScan(await api('/handian/api/scan'))),
-            learn: () => void guard(async () => setLearn(await api('/handian/api/learn', { minCount: '3' }))),
-            settings: () => { void loadSettings(); void loadStorage(); void loadKbs(); void loadBackups() },
-            changes: () => loadChanges(),
-            stats: () => void guard(async () => setStatsData(await api('/handian/api/stats'))),
-          }
-          loaders[tab]?.()
+          // 取数动作由各标签页自己的 `load` 提供（见 tab_*.ts 与下面的 TABS 注册表）。
+          TABS.find((t) => t.id === tab)?.load?.()
           // `reloadKey` 只用来让「重试」能重新触发这一轮取数（tab 没变时 setTab 不会重跑）
           // eslint-disable-next-line react-hooks/exhaustive-deps
         }, [open, tab, reloadKey])
@@ -623,13 +614,27 @@
           ),
         )
 
+        /**
+         * 标签页注册表：**元数据、取数、渲染各一份**，新增页签只改这里一行
+         * （外加 `tab_*.ts` 里的两个函数）。
+         */
+        const TABS: TabDef[] = [
+          { ...TAB_META.kb, load: loadTabKb, render: renderTabKb },
+          { ...TAB_META.review, load: loadTabReview, render: renderTabReview },
+          { ...TAB_META.scan, load: loadTabScan, render: renderTabScan },
+          { ...TAB_META.look, render: renderTabLook },
+          { ...TAB_META.learn, load: loadTabLearn, render: renderTabLearn },
+          { ...TAB_META.versions, render: renderTabVersions },
+          { ...TAB_META.changes, load: loadTabChanges, render: renderTabChanges },
+          { ...TAB_META.settings, load: loadTabSettings, render: renderTabSettings },
+          { ...TAB_META.transfer, render: renderTabTransfer },
+          { ...TAB_META.stats, load: loadTabStats, render: renderTabStats },
+        ]
         const tabs = open
-          ? h('div', { className: 'hd-tabbar', style: S.tabBar, key: 'tabs' },
-              TABS.map((t) => h('button', {
-                key: t.id, type: 'button',
-                style: tab === t.id ? S.tabOn : S.tab,
-                onClick: () => { setTab(t.id); pushToast('') },
-              }, t.label)))
+          ? h(TabBar, {
+              key: 'tabs', tabs: TABS, active: tab, S,
+              onSelect: (id: string) => { setTab(id); pushToast('') },
+            })
           : null
 
         const errLine = err ? h('div', { key: 'err', style: S.err }, err) : null
@@ -707,26 +712,23 @@
         }
 
 
-        /** 标签页 → 渲染函数。未识别的 tab 或面板收起 → null。 */
-        const TAB_VIEWS: Record<string, () => any> = {
-          kb: renderTabKb,
-          review: renderTabReview,
-          scan: renderTabScan,
-          look: renderTabLook,
-          learn: renderTabLearn,
-          versions: renderTabVersions,
-          changes: renderTabChanges,
-          settings: renderTabSettings,
-          transfer: renderTabTransfer,
-          stats: renderTabStats,
-        }
-        const content: any = open ? (TAB_VIEWS[tab] ?? (() => null))() : null
+        const content: any = open
+          ? (TABS.find((t) => t.id === tab)?.render() ?? null)
+          : null
 
         // ── 输出 ───────────────────────────────────────────────────
         // 整页模式用**三段式骨架**：页头固定 → 内容区 960px 居中滚动。
         // 之前所有东西塞在一个带边框的盒子里，长内容只能在盒子里滚，观感像弹窗而非页面。
         const css = h('style', { key: 'hd-css' }, PANEL_CSS)
-        const inner = [errLine, confirmLine, content]
+        const inner = [
+          errLine,
+          confirmLine,
+          // display: contents：语义上是 tabpanel，布局上不额外多一层盒子
+          h('div', {
+            key: 'hd-tabpanel', id: 'hd-tabpanel', role: 'tabpanel',
+            'aria-labelledby': 'hd-tab-' + tab, style: { display: 'contents' },
+          }, content),
+        ]
         // toast 挂在**根节点**（不在滚动容器里）：它是 `position: fixed`，
         // 放进 `pageScroll` 会随内容滚走。
         const toast = h(ToastHost, { key: 'hd-toast' })
@@ -761,7 +763,7 @@
        * 所以这不会影响运行时行为。
        */
       __test: {
-        renderMarkdown, renderInline, safeHref, DiffView, makePanel, TABS,
+        renderMarkdown, renderInline, safeHref, DiffView, makePanel, TabBar, TABS: TAB_LIST,
         buildMerged, countChangeRows, hasFold,
         toastState, pushToast, removeToast, ToastHost,
       },

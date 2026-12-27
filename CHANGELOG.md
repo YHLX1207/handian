@@ -2,6 +2,25 @@
 
 本文件记录汉典（Handian）的**实质性变化**。格式按版本倒序，类型分组参考 Keep a Changelog。
 
+## 2.1.3 — 2026-12-27
+
+### 重构（标签页）
+
+- **单一注册表**：标签元数据收敛到 `TAB_LIST` / `TAB_META`；
+  面板内 `TABS` 把「元数据 + 取数 `load` + 渲染 `render`」合成一份，
+  删掉分别维护的 `TAB_VIEWS` 与 `loaders` 两张表。
+- **取数下沉**：每个 `tab_*.ts` 自带 `loadTabX()`，切页时由
+  `TABS.find(t => t.id === tab)?.load?.()` 调用；新增页签只改注册表一行。
+- **可访问标签栏**：新增 `tab_bar.ts`，`role="tablist"` / `role="tab"`、
+  `aria-selected`、`aria-controls`、roving `tabIndex`，支持
+  `←` / `→` / `Home` / `End` 切换；内容区加 `role="tabpanel"`
+  （`display: contents`，不改变布局）。
+- 新增 `tests/tabbar.test.mjs`（4 项）：语义、roving tabIndex、键盘导航、元数据单一来源。
+
+### 验证
+
+- **573 / 573** 测试、39 / 39 自检、0 lint error、18 / 18 parity；构建产物已同步安装副本。
+
 ## 2.1.2 — 2026-12-27
 
 ### 重构（标签页）

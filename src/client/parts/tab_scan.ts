@@ -1,3 +1,4 @@
+        function loadTabScan(): void { void guard(async () => setScan(await api('/handian/api/scan'))) }
         function renderTabScan(): any {
           if (!scan) return renderFallback()
           let content: any = null

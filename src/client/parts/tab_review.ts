@@ -1,3 +1,4 @@
+        function loadTabReview(): void { void loadReview(reviewStatus) }
         function renderTabReview(): any {
           if (!review) return renderFallback()
           let content: any = null

@@ -1,3 +1,4 @@
+        function loadTabLearn(): void { void guard(async () => setLearn(await api('/handian/api/learn', { minCount: '3' }))) }
         function renderTabLearn(): any {
           if (!learn) return renderFallback()
           let content: any = null

@@ -1,3 +1,4 @@
+        function loadTabChanges(): void { loadChanges() }
         function renderTabChanges(): any {
           let content: any = null
           const ch = changes

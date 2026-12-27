@@ -107,7 +107,11 @@
         }, '全部展开'))
     }
 
-    const TABS = [
+    interface TabMeta { id: string; label: string }
+    interface TabDef extends TabMeta { load?: () => void; render: () => any }
+
+    /** 标签页元数据：**唯一来源**（顺序 = 标签栏顺序）。 */
+    const TAB_LIST: TabMeta[] = [
       { id: 'kb', label: '知识' },
       { id: 'review', label: '审核' },
       { id: 'scan', label: '体检' },
@@ -119,6 +123,9 @@
       { id: 'transfer', label: '导入导出' },
       { id: 'stats', label: '统计' },
     ]
+    const TAB_META: Record<string, TabMeta> = Object.fromEntries(
+      TAB_LIST.map((t) => [t.id, t]),
+    )
 
     /**
      * DSH 主题令牌。

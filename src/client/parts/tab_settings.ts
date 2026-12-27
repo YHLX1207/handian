@@ -1,3 +1,4 @@
+        function loadTabSettings(): void { void loadSettings(); void loadStorage(); void loadKbs(); void loadBackups() }
         function renderTabSettings(): any {
           let content: any = null
           const setRow = (it: SettingItem): any => {

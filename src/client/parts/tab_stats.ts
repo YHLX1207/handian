@@ -1,3 +1,4 @@
+        function loadTabStats(): void { void guard(async () => setStatsData(await api('/handian/api/stats'))) }
         function renderTabStats(): any {
           if (!statsData) return renderFallback()
           let content: any = null
