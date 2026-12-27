@@ -632,8 +632,11 @@ test('A4 恢复：restoreBackup 会让调用方手里的句柄失效（因此必
 })
 
 test('A4 恢复：route/tools 的 restore 分支把 resetRuntime 放在 finally 里', () => {
-  for (const f of ['route.ts', 'tools.ts']) {
-    const src = fs.readFileSync(path.join(ROOT, 'src', 'host', f), 'utf8')
+  const toolsDir = path.join(ROOT, 'src', 'host', 'tools')
+  const toolSrc = fs.readdirSync(toolsDir).filter((f) => f.endsWith('.ts'))
+    .map((f) => fs.readFileSync(path.join(toolsDir, f), 'utf8')).join('\n')
+  for (const f of ['route.ts', '__tools__']) {
+    const src = f === '__tools__' ? toolSrc : fs.readFileSync(path.join(ROOT, 'src', 'host', f), 'utf8')
     // 断言存在 `try { … restoreBackup … } finally { … resetRuntime() … }` 的形态
     assert.match(
       src,

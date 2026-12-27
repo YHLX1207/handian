@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fresh, imp, SRC, REPO_ROOT } from './_helpers.mjs'
+const ROOT = REPO_ROOT
 const incr = await imp('incremental.js')
 
 
@@ -20,11 +21,14 @@ test('bug2：`hd_incremental` 暴露 `reset` 参数', async () => {
 })
 
 test('bug2：`resetIncremental` 真的被调用（不再是死代码）', () => {
-  const t = SRC('tools.ts')
+  // 工具按领域拆到 tools/*.ts：把整目录拼起来检查是等价断言
+  const dir = path.join(ROOT, 'src', 'host', 'tools')
+  const t = fs.readdirSync(dir).filter((f) => f.endsWith('.ts'))
+    .map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n')
   const r = SRC('route.ts')
   assert.match(t, /resetIncremental\s*\(/, '工具侧应调用它')
   assert.match(r, /resetIncremental\s*\(/, '路由侧也应支持')
-  assert.match(t, /import \{[^}]*resetIncremental[^}]*\} from '\.\/incremental\.ts'/, '要 import 进来')
+  assert.match(t, /import \{[^}]*resetIncremental[^}]*\} from '\.\.\/incremental\.ts'/, '要 import 进来')
 })
 
 test('bug2：reset 清空 findings，但**不动 proposals/docs**（只清指纹）', async () => {

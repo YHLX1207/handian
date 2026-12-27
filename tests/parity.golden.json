@@ -1,15 +1,15 @@
 {
- "at": "2026-12-26T16:15:02.610Z",
- "fingerprint": "04c95a75dc94f514",
- "files": 397,
+ "at": "2026-12-27T14:40:25.718Z",
+ "fingerprint": "d3314e50575e97a1",
+ "files": 399,
  "note": "TS 版对照基线。值变了先看指纹：指纹不变=代码漂了；指纹变了=数据变了。",
  "rows": {
   "知识篇数": {
-   "value": "209",
+   "value": "211",
    "note": ""
   },
   "类型分布": {
-   "value": "convention=60,decision=13,issue=16,memory=15,profile=105",
+   "value": "convention=60,decision=13,issue=16,memory=17,profile=105",
    "note": ""
   },
   "检索「装填 打包」": {
@@ -69,7 +69,7 @@
    "note": "术语0/我们1"
   },
   "prep 模组档案": {
-   "value": "XannyArmsCore、XannyArmsGunPack",
+   "value": "xannyarmscore-3820971639、xannyarmsgunpack-3820971639",
    "note": ""
   },
   "prep 条目数": {
