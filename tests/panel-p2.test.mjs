@@ -11,10 +11,10 @@ const SRC = clientSource()
 const partsDir = path.join(REPO_ROOT, 'src', 'client', 'parts')
 const read = (n) => fs.readFileSync(path.join(partsDir, n), 'utf8')
 
-test('标签元数据：新增 自动 / 模组 / 诊断 三个页签，共 12 个', () => {
+test('标签元数据：新增 自动 / 模组 / 诊断 / 校对 四个页签，共 13 个', () => {
   const ids = [...SRC.matchAll(/\{ id: '([a-z]+)', label: '([^']+)'/g)].map((m) => m[1])
-  for (const id of ['auto', 'mod', 'diag']) assert.ok(ids.includes(id), '缺标签 ' + id)
-  assert.equal(ids.length, 12, '应有 12 个标签页')
+  for (const id of ['auto', 'mod', 'diag', 'proofread']) assert.ok(ids.includes(id), '缺标签 ' + id)
+  assert.equal(ids.length, 13, '应有 13 个标签页')
 })
 
 test('自动页：文件输入 + 预演 / 真跑 + 护照展示，调 /api/auto', () => {
@@ -25,15 +25,20 @@ test('自动页：文件输入 + 预演 / 真跑 + 护照展示，调 /api/auto'
   assert.match(panel, /post\('\/handian\/api\/auto', \{ file: autoFile\.trim\(\), dryRun \}\)/)
 })
 
-test('模组页：档案覆盖 / 升级对比 / 界面域 三个子页签，调 modprofile + moddiff', () => {
+test('模组页：只保留档案覆盖 / 界面域两个子页签', () => {
   const t = read('tab_mod.ts')
-  assert.match(t, /档案覆盖/); assert.match(t, /升级复核/); assert.match(t, /界面域/)
-  assert.match(t, /人工校对辅助/); assert.match(t, /待重译/); assert.match(t, /保留旧译/)
-  assert.match(t, /复制待校对清单/); assert.match(t, /查三源/); assert.match(t, /写出校对结果/)
+  assert.match(t, /档案覆盖/); assert.match(t, /界面域/)
+  assert.doesNotMatch(t, /sub\('diff'/, '升级复核子页签已移除（独立成校对页）')
   assert.match(t, /\/handian\/api\/modprofile/)
-  assert.match(t, /已维护/); assert.match(t, /缺 /)
+})
+
+test('校对页（独立）：升级复核全部能力移到 tab_proofread', () => {
+  const t = read('tab_proofread.ts')
+  assert.match(t, /人工校对辅助|校对/); assert.match(t, /待重译/); assert.match(t, /保留旧译/)
+  assert.match(t, /查三源/); assert.match(t, /复制待校对清单/); assert.match(t, /写出校对结果/)
   const panel = fs.readFileSync(path.join(partsDir, '08_panel.ts'), 'utf8')
   assert.match(panel, /api\('\/handian\/api\/moddiff'/)
+  assert.match(panel, /post\('\/handian\/api\/moddiff'/)
 })
 
 test('诊断页：构建信息 / 运行时 / 存储 / SQLite / 客户端上报，调 diagnose + build + client-report', () => {

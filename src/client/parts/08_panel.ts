@@ -766,6 +766,7 @@
           { ...TAB_META.overview, load: loadTabOverview, render: renderTabOverview },
           { ...TAB_META.kb, load: loadTabKb, render: renderTabKb },
           { ...TAB_META.review, load: loadTabReview, render: renderTabReview },
+          { ...TAB_META.proofread, load: loadTabProofread, render: renderTabProofread },
           { ...TAB_META.scan, load: loadTabScan, render: renderTabScan },
           { ...TAB_META.look, render: renderTabLook },
           { ...TAB_META.learn, load: loadTabLearn, render: renderTabLearn },
@@ -836,6 +837,7 @@
         // @@PART:tab_overview
         // @@PART:tab_auto
         // @@PART:tab_mod
+        // @@PART:tab_proofread
         // @@PART:tab_diag
 
         function renderFallback(): any {

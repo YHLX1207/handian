@@ -15,11 +15,11 @@ Project Zomboid B42 模组汉化的**知识库 + 确定性门禁 + 审核流**�
 
 | 项 | 当前 |
 |---|---|
-| 版本 | **2.1.9** |
-| 测试 | **590 / 590**（`node --test "tests/**/*.test.mjs"`） |
+| 版本 | **2.1.10** |
+| 测试 | **591 / 591**（`node --test "tests/**/*.test.mjs"`） |
 | 自检 / 静态检查 / 对照 | 39 / 39 · 0 error · 18 / 18 |
 | CI | Node **22 & 24** 双矩阵，`build → lint → selfcheck → tests → parity` |
-| 规模 | 25 个 agent 工具 · 41 条 HTTP 路由 · 12 个面板标签页 |
+| 规模 | 25 个 agent 工具 · 41 条 HTTP 路由 · 13 个面板标签页 |
 | 运行时依赖 | **零第三方依赖**（Node 内置 `stripTypeScriptTypes` + `node:sqlite`） |
 
 ## 按需唤醒：`/hd <路径…>`
@@ -78,7 +78,7 @@ agent 按列表**一次处理一个文件**：每个都走 `hd_prep` → 翻译/
 | 界面域分析 / 规则对照 / 版本纯事实对比 | `hd_modscan` `hd_rules` `hd_moddiff` |
 | 模组档案事实生成 / 覆盖检查 | `hd_modprofile` |
 
-面板：DSH 输入框附近的「汉典」，含 12 个标签页（概览 / 知识 / 审核 / 体检 / 对照 / 回流 / 版本与变更 / 设置 / 导入导出 / 自动 / 模组 / 诊断）。
+面板：DSH 输入框附近的「汉典」，含 13 个标签页（概览 / 知识 / 审核 / 校对 / 体检 / 对照 / 回流 / 版本与变更 / 设置 / 导入导出 / 自动 / 模组 / 诊断）。
 
 > `hd_auto` 是**确定性预处理**：TM 精确复用 + 机械格式修正 + `check.py` 门禁。
 > 空缺译文与语义判断由当前会话 agent 或人工负责，汉典不会自动生成译文。
@@ -169,7 +169,7 @@ dsh plugin --profile desktop add file:<本包目录或 .tgz>
 ```powershell
 node scripts/build.mjs               # 构建 src/ → lib/
 node scripts/lint.mjs                # 零依赖静态检查
-node --test "tests/**/*.test.mjs"    # 590 项测试
+node --test "tests/**/*.test.mjs"    # 591 项测试
 node scripts/selfcheck.mjs           # 39 项插件清单审计
 node tests/parity.mjs                # 18 项对照基线
 node tests/parity.mjs --save         # 数据确认变了才刷新基线
