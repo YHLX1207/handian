@@ -157,7 +157,7 @@ test('渲染：默认（知识页）不抛错，且能画出搜索框', () => {
 test('渲染：9 个标签页逐个点进去都不抛错', () => {
   const p = mount()
   let tree = p.render()
-  const labels = ['知识', '审核', '体检', '对照', '回流', '版本', '变更', '设置', '导入导出', '统计']
+  const labels = ['概览', '知识', '审核', '体检', '对照', '回流', '版本与变更', '设置', '导入导出']
   for (const label of labels) {
     let btn
     assert.doesNotThrow(() => { btn = findButton(tree, label) }, `「${label}」标签应存在`)
@@ -171,10 +171,10 @@ test('渲染：9 个标签页逐个点进去都不抛错', () => {
   }
 })
 
-test('渲染：变更页有「记录基线」与「重置」，且说明判据是内容哈希', () => {
+test('渲染：版本与变更页有「记录基线」与「重置」，且说明判据是内容哈希', () => {
   const p = mount()
   let tree = p.render()
-  click(tree, '变更')
+  click(tree, '版本与变更')
   tree = p.render()
   assert.ok(findButton(tree, '记录基线'), '应有「记录基线」')
   assert.ok(findButton(tree, '重置'), '应有「重置」')
@@ -224,24 +224,32 @@ test('渲染：知识详情有反馈按钮（有用 / 没用）', () => {
   assert.ok(findButton(tree, '没用'), '应有「没用」按钮')
 })
 
-test('渲染：统计页含「任务」区块与刷新', () => {
-  const p = mount()
-  let tree = p.render()
-  click(tree, '统计')
-  tree = p.render()
-  // 没有 statsData 时是加载态；塞一份进 state 再看
-  const st = p.inst.states
-  for (let i = 0; i < st.length; i++) {
-    if (st[i] === null) {
-      st[i] = { docs: 49, bodyBytes: 89616, byKind: { issue: 5 }, kbRoot: 'x', dbPath: 'y' }
-      break
-    }
+test('渲染：概览页有 KPI、体检摘要与刷新', async () => {
+  // 概览页同时取 stats / scan / backups / storage：用 fetch 替身喂数据
+  const prevFetch = globalThis.fetch
+  globalThis.fetch = async (url) => {
+    const p = String(url).split('?')[0]
+    const ok = (data) => ({ ok: true, status: 200, json: async () => data })
+    if (p === '/handian/api/stats') return ok({ ok: true, docs: 49, bodyBytes: 89616, byKind: { issue: 5 }, kbRoot: 'x', dbPath: 'y' })
+    if (p === '/handian/api/scan') return ok({ ok: true, at: '2026-12-27T00:00:00Z', findings: [{ check: 'r19', severity: 'warn', count: 7 }, { check: 'coverage', severity: 'warn', count: 3 }] })
+    if (p === '/handian/api/backups') return ok({ ok: true, backups: [{ name: 'backup_20261227' }] })
+    if (p === '/handian/api/storage') return ok({ ok: true })
+    return ok({ ok: true })
   }
-  assert.doesNotThrow(() => { tree = p.render() }, '统计页带数据渲染不能抛')
-  const t = textOf(tree)
-  if (t.includes('知识 49 篇')) {
-    assert.ok(t.includes('任务'), '应有「任务」区块')
+  try {
+    const p = mount()
+    let tree = p.render()
+    click(tree, '概览')
+    tree = p.render()
+    await new Promise((r) => setTimeout(r, 50))
+    assert.doesNotThrow(() => { tree = p.render() }, '概览页带数据渲染不能抛')
+    const t = textOf(tree)
+    assert.ok(t.includes('知识条目'), '应有 KPI 标签')
+    assert.ok(t.includes('体检摘要'), '应有体检摘要')
+    assert.ok(t.includes('49 篇'), '应显示知识条目数')
     assert.ok(findButton(tree, '刷新'), '应有「刷新」按钮')
+  } finally {
+    globalThis.fetch = prevFetch
   }
 })
 

@@ -15,11 +15,11 @@ Project Zomboid B42 模组汉化的**知识库 + 确定性门禁 + 审核流**�
 
 | 项 | 当前 |
 |---|---|
-| 版本 | **2.1.6** |
-| 测试 | **577 / 577**（`node --test "tests/**/*.test.mjs"`） |
+| 版本 | **2.1.7** |
+| 测试 | **582 / 582**（`node --test "tests/**/*.test.mjs"`） |
 | 自检 / 静态检查 / 对照 | 39 / 39 · 0 error · 18 / 18 |
 | CI | Node **22 & 24** 双矩阵，`build → lint → selfcheck → tests → parity` |
-| 规模 | 25 个 agent 工具 · 41 条 HTTP 路由 · 10 个面板标签页 |
+| 规模 | 25 个 agent 工具 · 41 条 HTTP 路由 · 9 个面板标签页 |
 | 运行时依赖 | **零第三方依赖**（Node 内置 `stripTypeScriptTypes` + `node:sqlite`） |
 
 ## 按需唤醒：`/hd <路径…>`
@@ -169,7 +169,7 @@ dsh plugin --profile desktop add file:<本包目录或 .tgz>
 ```powershell
 node scripts/build.mjs               # 构建 src/ → lib/
 node scripts/lint.mjs                # 零依赖静态检查
-node --test "tests/**/*.test.mjs"    # 577 项测试
+node --test "tests/**/*.test.mjs"    # 582 项测试
 node scripts/selfcheck.mjs           # 39 项插件清单审计
 node tests/parity.mjs                # 18 项对照基线
 node tests/parity.mjs --save         # 数据确认变了才刷新基线

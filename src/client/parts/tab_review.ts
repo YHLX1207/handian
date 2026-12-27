@@ -11,8 +11,18 @@
             }, ({ pending: '待审', conflict: '冲突', approved: '已批', rejected: '已拒' } as any)[s] +
                ' ' + (c[s] ?? 0)))
 
-          const proposals: Proposal[] = review.proposals || []
+          const proposalsAll: Proposal[] = review.proposals || []
+          // 筛选：动作类型 + 关键词（目标 slug / 标题 / 来源 / 理由）
+          const q = reviewQuery.trim().toLowerCase()
+          const proposals: Proposal[] = proposalsAll.filter((p) => {
+            if (reviewKind !== 'all' && p.action !== reviewKind) return false
+            if (!q) return true
+            const hay = [p.targetSlug, p.payload?.title, p.origin, p.reason].join(' ').toLowerCase()
+            return hay.includes(q)
+          })
           const pendingIds = proposals.filter((p) => p.status === 'pending').map((p) => p.id)
+          const checked = reviewChecked.filter((id) => pendingIds.includes(id))
+          const allChecked = pendingIds.length > 0 && checked.length === pendingIds.length
 
           // 有 diff 在看 → 显示对比 + 操作
           if (diffData) {
@@ -180,18 +190,52 @@
           } else {
             content = h('div', { key: 'rv', style: { display: 'flex', flexDirection: 'column', gap: '5px' } },
               h('div', { style: S.bar }, statusBtns),
+              h('div', { style: S.bar },
+                h('input', {
+                  id: 'hd-review-q', name: 'reviewQuery',
+                  'aria-label': '筛选候选（标题 / 目标 / 来源 / 理由）',
+                  className: 'hd-field',
+                  style: { ...S.input, flex: '0 1 240px' },
+                  placeholder: '筛选候选（标题 / 目标 / 来源 / 理由）',
+                  value: reviewQuery,
+                  onChange: (e: any) => setReviewQuery(e.target.value),
+                }),
+                h('select', {
+                  id: 'hd-review-kind', name: 'reviewKind',
+                  'aria-label': '按动作类型筛选',
+                  className: 'hd-field', style: S.input,
+                  value: reviewKind,
+                  onChange: (e: any) => setReviewKind(e.target.value),
+                },
+                  h('option', { value: 'all' }, '全部动作'),
+                  h('option', { value: 'create' }, 'create'),
+                  h('option', { value: 'update' }, 'update'),
+                  h('option', { value: 'delete' }, 'delete'),
+                ),
+                h('span', { style: S.meta }, `显示 ${proposals.length} / ${proposalsAll.length} 条`),
+              ),
               pendingIds.length > 1
                 ? h('div', { style: S.bar },
                     h('button', {
+                      className: 'hd-btn', style: S.btn, type: 'button',
+                      onClick: () => setReviewChecked(allChecked ? [] : pendingIds),
+                    }, allChecked ? '取消全选' : `全选 (${pendingIds.length})`),
+                    h('button', {
                       className: 'hd-btn',
                       style: S.btnOn, type: 'button',
-                      onClick: () => ask(`批量批准这 ${pendingIds.length} 条？`, () => void doBulk(pendingIds, 'approve')),
-                    }, `全部批准 (${pendingIds.length})`),
+                      onClick: () => {
+                        const ids = checked.length ? checked : pendingIds
+                        ask(`批量批准这 ${ids.length} 条？`, () => void doBulk(ids, 'approve'))
+                      },
+                    }, `批准 (${checked.length || pendingIds.length})`),
                     h('button', {
                       className: 'hd-btn',
                       style: S.btnDanger, type: 'button',
-                      onClick: () => ask(`批量拒绝这 ${pendingIds.length} 条？`, () => void doBulk(pendingIds, 'reject')),
-                    }, `全部拒绝 (${pendingIds.length})`),
+                      onClick: () => {
+                        const ids = checked.length ? checked : pendingIds
+                        ask(`批量拒绝这 ${ids.length} 条？`, () => void doBulk(ids, 'reject'))
+                      },
+                    }, `拒绝 (${checked.length || pendingIds.length})`),
                   )
                 : null,
               h('div', { className: 'hd-scroll', style: S.list },
@@ -200,6 +244,17 @@
                       h('div', {
                         style: { display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' },
                       },
+                        p.status === 'pending'
+                          ? h('input', {
+                              type: 'checkbox', 'aria-label': '选择候选 ' + p.id,
+                              checked: checked.includes(p.id),
+                              onChange: (e: any) => setReviewChecked(
+                                e.target.checked
+                                  ? [...reviewChecked, p.id]
+                                  : reviewChecked.filter((x: string) => x !== p.id),
+                              ),
+                            })
+                          : null,
                         h('span', { style: S.pill }, p.action),
                         h('strong', null, String(p.payload?.title || p.targetSlug || '(无标题)')),
                         p.status === 'conflict'

@@ -117,16 +117,15 @@
 
     /** 标签页元数据：**唯一来源**（顺序 = 标签栏顺序）。 */
     const TAB_LIST: TabMeta[] = [
+      { id: 'overview', label: '概览', desc: '知识量、类型分布、体检摘要与数据位置' },
       { id: 'kb', label: '知识', desc: '检索、浏览、编辑知识；改动先提交候选，批准后才落库' },
       { id: 'review', label: '审核', desc: '批准 / 拒绝 / 撤销拒绝；冲突必须人给合并正文' },
       { id: 'scan', label: '体检', desc: '全库体检、增量问题、规则对照、界面域分析' },
       { id: 'look', label: '对照', desc: '原版语料 / 术语库 / 我们的译法，三源对照' },
       { id: 'learn', label: '回流', desc: '从译文里挖术语候选；默认预演，入库写 terms_manual.csv' },
-      { id: 'versions', label: '版本', desc: '查看版本历史；回退也是追加一条新版本' },
-      { id: 'changes', label: '变更', desc: '按内容哈希判断哪些文件真的变了' },
+      { id: 'versions', label: '版本与变更', desc: '版本历史 / 回退；按内容哈希看哪些文件真的变了' },
       { id: 'settings', label: '设置', desc: '审核、注入、体检、存储迁移与多知识库' },
       { id: 'transfer', label: '导入导出', desc: 'Markdown / JSON 导入导出；默认落草稿、同名跳过' },
-      { id: 'stats', label: '统计', desc: '知识量、类型分布与数据位置' },
     ]
     const TAB_META: Record<string, TabMeta> = Object.fromEntries(
       TAB_LIST.map((t) => [t.id, t]),

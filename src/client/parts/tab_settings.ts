@@ -86,9 +86,51 @@
           }
 
           const st = storage
+          // 按 key 前缀分组；每组可折叠
+          const groupOf = (key: string): string => {
+            if (key.startsWith('autoApprove') || key.startsWith('bulkApprove') || key === 'reviewerName') return '审核'
+            if (key.startsWith('inject')) return '注入'
+            if (key.startsWith('learn') || key.startsWith('incremental') || key.startsWith('scan')) return '体检与回流'
+            if (key.startsWith('import') || key.startsWith('backup') || key.startsWith('findings')) return '导入导出与备份'
+            return '其他'
+          }
+          const q = settingsQuery.trim().toLowerCase()
+          const visible = settings.filter((it: any) =>
+            !q || String(it.key).toLowerCase().includes(q) || String(it.desc || '').toLowerCase().includes(q))
+          const groups: string[] = []
+          for (const it of visible) { const g = groupOf(String(it.key)); if (!groups.includes(g)) groups.push(g) }
+          const toggleGroup = (g: string): void => setSettingsCollapsed(
+            settingsCollapsed.includes(g) ? settingsCollapsed.filter((x: string) => x !== g) : [...settingsCollapsed, g])
+          const settingsBlock = h('div', null,
+            h('div', { style: S.bar },
+              h('input', {
+                id: 'hd-settings-q', name: 'settingsQuery',
+                'aria-label': '搜索设置项（键名或说明）',
+                className: 'hd-field', style: S.input,
+                placeholder: '搜索设置项（键名或说明）',
+                value: settingsQuery,
+                onChange: (e: any) => setSettingsQuery(e.target.value),
+              }),
+              q ? h('button', { className: 'hd-btn', style: S.btn, type: 'button', onClick: () => setSettingsQuery('') }, '清除') : null,
+              h('span', { style: S.meta }, `显示 ${visible.length} / ${settings.length} 项`),
+            ),
+            ...groups.map((g) => {
+              const items = visible.filter((it: any) => groupOf(String(it.key)) === g)
+              const collapsed = settingsCollapsed.includes(g) && !q
+              return h('div', { key: 'g-' + g, style: { marginTop: '6px' } },
+                h('button', {
+                  className: 'hd-btn', type: 'button',
+                  style: { ...S.bar, background: 'transparent', border: 'none', padding: '4px 0', cursor: 'pointer', color: T.text, width: '100%', justifyContent: 'flex-start' },
+                  'aria-expanded': !collapsed,
+                  onClick: () => toggleGroup(g),
+                }, (collapsed ? '▸ ' : '▾ ') + g + '（' + items.length + '）'),
+                collapsed ? null : items.map(setRow),
+              )
+            }),
+          )
           content = h('div', { key: 'se', style: { display: 'flex', flexDirection: 'column', gap: '8px' } },
             h('div', { style: S.meta }, '设置（改完立即生效）'),
-            ...settings.map(setRow),
+            settingsBlock,
 
             h('div', { style: { marginTop: '8px' } },
               h('strong', null, '存储位置'),

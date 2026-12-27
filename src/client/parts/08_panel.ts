@@ -18,6 +18,14 @@
         // 审核
         const [review, setReview] = useState<any>(null)
         const [reviewStatus, setReviewStatus] = useState('pending')
+        /** 审核筛选：动作类型 / 关键词（在已取回的候选上过滤）。 */
+        const [reviewKind, setReviewKind] = useState('all')
+        const [reviewQuery, setReviewQuery] = useState('')
+        /** 已勾选的候选 id（批量批准/拒绝用）。 */
+        const [reviewChecked, setReviewChecked] = useState<string[]>([])
+        /** 设置页：搜索词 + 分组折叠。 */
+        const [settingsQuery, setSettingsQuery] = useState('')
+        const [settingsCollapsed, setSettingsCollapsed] = useState<string[]>([])
         const [diffId, setDiffId] = useState('')
         const [diffData, setDiffData] = useState<any>(null)
         const [diffMode, setDiffMode] = useState<'split' | 'unified'>('split')
@@ -648,16 +656,15 @@
          * （外加 `tab_*.ts` 里的两个函数）。
          */
         const TABS: TabDef[] = [
+          { ...TAB_META.overview, load: loadTabOverview, render: renderTabOverview },
           { ...TAB_META.kb, load: loadTabKb, render: renderTabKb },
           { ...TAB_META.review, load: loadTabReview, render: renderTabReview },
           { ...TAB_META.scan, load: loadTabScan, render: renderTabScan },
           { ...TAB_META.look, render: renderTabLook },
           { ...TAB_META.learn, load: loadTabLearn, render: renderTabLearn },
-          { ...TAB_META.versions, render: renderTabVersions },
-          { ...TAB_META.changes, load: loadTabChanges, render: renderTabChanges },
+          { ...TAB_META.versions, load: loadTabVersions, render: renderTabVersions },
           { ...TAB_META.settings, load: loadTabSettings, render: renderTabSettings },
           { ...TAB_META.transfer, render: renderTabTransfer },
-          { ...TAB_META.stats, load: loadTabStats, render: renderTabStats },
         ]
         const tabs = open
           ? h(TabBar, {
@@ -714,8 +721,9 @@
         // ⑧ 导入导出
         // @@PART:tab_transfer
 
-        // ⑨ 统计
+        // ⑨ 统计（并入概览）
         // @@PART:tab_stats
+        // @@PART:tab_overview
 
         function renderFallback(): any {
           /**
