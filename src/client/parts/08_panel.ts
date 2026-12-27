@@ -716,6 +716,15 @@
           ? (TABS.find((t) => t.id === tab)?.render() ?? null)
           : null
 
+        /** 每页统一的标题 + 一句说明（内容区层级，不再靠页面顶部那一行）。 */
+        const tabMeta = TAB_META[tab]
+        const contentHead = open && tabMeta
+          ? h('div', { key: 'chead', style: S.contentHead },
+              h('h2', { style: S.contentTitle }, tabMeta.label),
+              h('span', { style: S.contentDesc }, tabMeta.desc),
+            )
+          : null
+
         // ── 输出 ───────────────────────────────────────────────────
         // 整页模式用**三段式骨架**：页头固定 → 内容区 960px 居中滚动。
         // 之前所有东西塞在一个带边框的盒子里，长内容只能在盒子里滚，观感像弹窗而非页面。
@@ -723,6 +732,7 @@
         const inner = [
           errLine,
           confirmLine,
+          contentHead,
           // display: contents：语义上是 tabpanel，布局上不额外多一层盒子
           h('div', {
             key: 'hd-tabpanel', id: 'hd-tabpanel', role: 'tabpanel',

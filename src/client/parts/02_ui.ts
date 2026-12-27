@@ -64,8 +64,13 @@
       style: Record<string, any>,
       label: string,
       onActivate: () => void,
-      ...children: any[]
+      ...rest: any[]
     ): any {
+      // 可选：第一个 rest 参数是字符串时视为额外 class（如 `hd-doc-card`）
+      let extraClass = ''
+      if (typeof rest[0] === 'string' && /^hd-[a-z-]+$/.test(rest[0])) {
+        extraClass = rest.shift()
+      }
       const activate = (): void => {
         // 拖选文字时不要打开 —— 否则想复制一行内容就跳走了
         try {
@@ -76,7 +81,7 @@
       }
       return h('div', {
         key,
-        className: 'hd-row hd-clickable',
+        className: 'hd-row hd-clickable' + (extraClass ? ' ' + extraClass : ''),
         role: 'button',
         tabIndex: 0,
         'aria-label': label,
@@ -88,7 +93,7 @@
             activate()
           }
         },
-      }, ...children)
+      }, ...rest)
     }
 
     /**
@@ -107,21 +112,21 @@
         }, '全部展开'))
     }
 
-    interface TabMeta { id: string; label: string }
+    interface TabMeta { id: string; label: string; desc: string }
     interface TabDef extends TabMeta { load?: () => void; render: () => any }
 
     /** 标签页元数据：**唯一来源**（顺序 = 标签栏顺序）。 */
     const TAB_LIST: TabMeta[] = [
-      { id: 'kb', label: '知识' },
-      { id: 'review', label: '审核' },
-      { id: 'scan', label: '体检' },
-      { id: 'look', label: '对照' },
-      { id: 'learn', label: '回流' },
-      { id: 'versions', label: '版本' },
-      { id: 'changes', label: '变更' },
-      { id: 'settings', label: '设置' },
-      { id: 'transfer', label: '导入导出' },
-      { id: 'stats', label: '统计' },
+      { id: 'kb', label: '知识', desc: '检索、浏览、编辑知识；改动先提交候选，批准后才落库' },
+      { id: 'review', label: '审核', desc: '批准 / 拒绝 / 撤销拒绝；冲突必须人给合并正文' },
+      { id: 'scan', label: '体检', desc: '全库体检、增量问题、规则对照、界面域分析' },
+      { id: 'look', label: '对照', desc: '原版语料 / 术语库 / 我们的译法，三源对照' },
+      { id: 'learn', label: '回流', desc: '从译文里挖术语候选；默认预演，入库写 terms_manual.csv' },
+      { id: 'versions', label: '版本', desc: '查看版本历史；回退也是追加一条新版本' },
+      { id: 'changes', label: '变更', desc: '按内容哈希判断哪些文件真的变了' },
+      { id: 'settings', label: '设置', desc: '审核、注入、体检、存储迁移与多知识库' },
+      { id: 'transfer', label: '导入导出', desc: 'Markdown / JSON 导入导出；默认落草稿、同名跳过' },
+      { id: 'stats', label: '统计', desc: '知识量、类型分布与数据位置' },
     ]
     const TAB_META: Record<string, TabMeta> = Object.fromEntries(
       TAB_LIST.map((t) => [t.id, t]),
@@ -221,6 +226,15 @@
 }
 .hd-row { transition: background 120ms cubic-bezier(0.16, 1, 0.3, 1); }
 .hd-row:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.hd-doc-card { transition: border-color 120ms ease, background 120ms ease; }
+.hd-doc-card:hover {
+  border-color: color-mix(in srgb, var(--dsw-alias-brand-primary) 32%, transparent);
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 5%, var(--dsw-alias-bg-layer-1));
+}
+.hd-doc-card:focus-visible {
+  outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-brand-primary));
+  outline-offset: -2px;
+}
 /* 可点击整行的键盘焦点环。用 inset 偏移，避免描边压到相邻行。 */
 .hd-clickable:focus-visible {
   outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-brand-primary));
@@ -399,6 +413,39 @@
           width: '1px', alignSelf: 'center', height: '18px', margin: '0 6px',
           background: T.divider, flex: '0 0 auto',
         },
+
+        // ── 内容区：每页一个标题 + 说明；知识列表用卡片网格 ──
+        contentHead: {
+          display: 'flex', alignItems: 'baseline', gap: '10px', flexWrap: 'wrap' as const,
+          margin: '2px 0 12px',
+        },
+        contentTitle: { margin: 0, font: T.f20, fontWeight: 600, lineHeight: '28px' },
+        contentDesc: { color: T.textDim, font: T.f13, lineHeight: '20px' },
+        docGrid: {
+          display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
+          gap: '8px', marginTop: '4px',
+          overflow: 'auto', maxHeight: full ? 'none' : '320px',
+        },
+        docCard: {
+          padding: '12px 14px', borderRadius: T.rLg, cursor: 'pointer',
+          background: T.card, border: hairline,
+          display: 'flex', flexDirection: 'column' as const, gap: '6px', minWidth: 0,
+        },
+        docTitle: {
+          font: T.f14, fontWeight: 600, lineHeight: '21px',
+          overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' as const,
+        },
+        statGrid: {
+          display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))',
+          gap: '8px',
+        },
+        kpi: {
+          padding: '12px 14px', borderRadius: T.rLg, background: T.card,
+          border: hairline, display: 'flex', flexDirection: 'column' as const, gap: '3px',
+          minWidth: 0,
+        },
+        kpiNum: { font: T.f20, fontWeight: 600, lineHeight: '26px' },
+        kpiLabel: { color: T.textDim, font: T.f12, lineHeight: '18px' },
 
         // ── 控件 ──
         input: {

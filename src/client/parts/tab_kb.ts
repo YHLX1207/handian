@@ -200,29 +200,30 @@
 
               // 搜索时才把分类栏换成「搜索结果」说明；平时分类常驻
               query.trim()
-                ? h('div', { className: 'hd-scroll', style: S.list },
+                ? h('div', { className: 'hd-scroll', style: S.docGrid },
                     hits.length
                       ? hits.map((x) => clickRow(
-                          x.slug, S.row, '打开：' + String(x.title ?? x.slug),
-                          () => void openDoc(x.slug),
-                          h('span', { style: S.pill }, KIND_LABEL[x.kind] || x.kind),
-                          ' ',
-                          h('strong', null, x.title),
-                          x.snippet ? h('div', { style: S.meta }, x.snippet) : null,
+                          x.slug, S.docCard, '打开：' + String(x.title ?? x.slug),
+                          () => void openDoc(x.slug), 'hd-doc-card',
+                          h('div', { style: S.docTitle }, x.title ?? x.slug),
+                          h('div', { style: S.bar },
+                            h('span', { style: S.pill }, KIND_LABEL[x.kind] || x.kind),
+                            x.snippet ? h('span', { style: S.meta }, x.snippet) : null,
+                          ),
                         ))
                       : h('div', { style: S.empty }, '没有命中。换个更短的词试试。'),
                   )
                 : h('div', { key: 'browse', style: { display: 'flex', flexDirection: 'column', gap: '6px' } },
                     tabs,
-                    h('div', { className: 'hd-scroll', style: S.list },
+                    h('div', { className: 'hd-scroll', style: S.docGrid },
                       shown.length
                         ? shown.map((d: any) => clickRow(
-                            d.slug, S.row, '打开：' + String(d.title ?? d.slug),
-                            () => void openDoc(d.slug),
+                            d.slug, S.docCard, '打开：' + String(d.title ?? d.slug),
+                            () => void openDoc(d.slug), 'hd-doc-card',
+                            h('div', { style: S.docTitle }, d.title),
                             h('div', { style: S.bar },
                               h('span', { style: S.pill },
                                 active === 'all' ? String(d._label) : (KIND_LABEL[d.kind] || d.kind)),
-                              h('span', null, d.title),
                               d.status !== 'approved'
                                 ? h('span', { style: S.pillMod }, d.status === 'draft' ? '草稿' : d.status)
                                 : null,
