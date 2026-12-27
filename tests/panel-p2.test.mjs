@@ -36,9 +36,13 @@ test('校对页（独立）：升级复核全部能力移到 tab_proofread', () 
   const t = read('tab_proofread.ts')
   assert.match(t, /人工校对辅助|校对/); assert.match(t, /待重译/); assert.match(t, /保留旧译/)
   assert.match(t, /查三源/); assert.match(t, /复制待校对清单/); assert.match(t, /写出校对结果/)
+  assert.match(t, /校对通过 → 待上传/); assert.match(t, /通过 → 待上传/)
+  assert.match(t, /待审查文件 → 待上传/)
   const panel = fs.readFileSync(path.join(partsDir, '08_panel.ts'), 'utf8')
   assert.match(panel, /api\('\/handian\/api\/moddiff'/)
   assert.match(panel, /post\('\/handian\/api\/moddiff'/)
+  assert.match(panel, /\/handian\/api\/stage\/list/)
+  assert.match(panel, /\/handian\/api\/stage\/promote/)
 })
 
 test('诊断页：构建信息 / 运行时 / 存储 / SQLite / 客户端上报，调 diagnose + build + client-report', () => {

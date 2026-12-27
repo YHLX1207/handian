@@ -8,7 +8,8 @@
  *   · 复制待校对清单 / 下载 JSON / 写到 待审查/新译（后端生成完整副本，不覆盖旧文件）
  */
         function loadTabProofread(): void {
-          // 不自动跑：等用户填旧/新文件
+          // 不自动跑对比；只刷新「待审查文件」列表
+          void loadStageFiles()
         }
         function renderTabProofread(): any {
           let content: any = null
@@ -171,19 +172,53 @@
                               onClick: () => downloadModDiffResult(dirty),
                             }, '下载 JSON'),
                             h('button', {
-                              className: 'hd-btn', style: S.btnOn, type: 'button',
+                              className: 'hd-btn', style: S.btn, type: 'button',
                               onClick: () => {
                                 if (!dirty.length) { pushToast('还没有填写任何新译文', 'error'); return }
                                 ask(`把 ${dirty.length} 条改动写成 JSON 到 待审查/新译？\n\n不改旧文件；写的是新版本的完整副本。`,
-                                  () => void saveModDiffResult(dirty))
+                                  () => void saveModDiffResult(dirty, '待审查/新译'))
                               },
-                            }, '写到 待审查/新译'),
+                            }, '存到 待审查/新译'),
+                            h('button', {
+                              className: 'hd-btn', style: S.btnOn, type: 'button',
+                              onClick: () => {
+                                if (!dirty.length) { pushToast('还没有填写任何新译文', 'error'); return }
+                                ask(`校对通过，写入 待上传？\n\n会先跑 check.py：0 error 才进 待上传；不过就留在原地、不写盘。`,
+                                  () => void saveModDiffResult(dirty, '待上传'))
+                              },
+                            }, '校对通过 → 待上传'),
                           ),
                         )
                       })(),
                     )
                   : h('div', { style: S.err }, String(res.error || '对比失败')))
               : h('div', { style: S.empty }, '填旧版本（参考）与新版本（待校对），点「对比」。'),
+
+            h('div', { style: { ...S.card, marginTop: '12px' } },
+              h('div', { style: S.bar },
+                h('strong', null, '待审查文件 → 待上传'),
+                h('button', {
+                  className: 'hd-btn', style: S.btn, type: 'button',
+                  onClick: () => void loadStageFiles(),
+                }, '刷新'),
+                h('span', { style: S.meta }, '校对通过后直接移动；check.py 0 error 才放行'),
+              ),
+              stageFiles.length
+                ? h('div', { className: 'hd-scroll', style: { ...S.list, maxHeight: '300px' } },
+                    stageFiles.map((f) => h('div', { key: f.lane + f.name, style: S.row },
+                      h('div', { style: S.bar },
+                        h('span', { style: S.pill }, f.lane),
+                        h('strong', null, f.name),
+                        h('span', { style: S.meta }, (f.size / 1024).toFixed(0) + ' KB'),
+                        h('button', {
+                          className: 'hd-btn', style: S.btnOn, type: 'button',
+                          onClick: () => ask(`「${f.name}」校对通过，移入 待上传？\n\n会先跑 check.py：0 error 才移动。`,
+                            () => void promoteStageFile(f.lane, f.name)),
+                        }, '通过 → 待上传'),
+                      ),
+                    )))
+                : h('div', { style: S.empty }, '待审查（新译/回流）里没有 JSON 文件。'),
+            ),
           )
           return content
         }

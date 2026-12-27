@@ -7,6 +7,7 @@ import { projectRoot } from '../paths.ts'
 import { scanAll as modscanAll, scanFile as modscanFile, sourceDir as modscanSourceDir } from '../modscan.ts'
 import { diffVersions as modDiffVersions } from '../moddiff.ts'
 import { coverage as modProfileCoverage, draftProfile as modProfileDraft } from '../modprofile.ts'
+import { runCheck } from '../automode.ts'
 import type { Runtime } from '../index.ts'
 import type { RouteSpec } from '../route.ts'
 export function routes_mod(rt: () => Runtime, q: (req: { query?: Record<string, string> }, k: string) => string): RouteSpec[] {
@@ -221,20 +222,124 @@ export function routes_mod(rt: () => Runtime, q: (req: { query?: Record<string, 
           }
           if (!applied) return { ok: false, error: '没有可写的改动（edits 里的 key 在新版本里都不存在）', unknown }
           const base = path.basename(nf)
-          const outDir = path.join(projectRoot(r.paths), '待审查', '新译')
-          fs.mkdirSync(outDir, { recursive: true })
+          const target = String(body?.target || '待审查/新译')
+          if (!['待审查/新译', '待上传'].includes(target)) {
+            return { ok: false, error: 'target 只允许 待审查/新译 或 待上传' }
+          }
+          // 先写到 待审查/新译（待上传时作为 check.py 的临时落点）
+          const stageDir = path.join(root, '待审查', '新译')
+          fs.mkdirSync(stageDir, { recursive: true })
           let outName = String(body?.outName || base)
           if (!outName.endsWith('.json')) outName += '.json'
           outName = path.basename(outName)
-          let outPath = path.join(outDir, outName)
-          if (fs.existsSync(outPath)) outPath = path.join(outDir, outName.replace(/\.json$/i, '_校对.json'))
+          let outPath = path.join(stageDir, target === '待上传' ? ('__check_' + outName) : outName)
+          if (fs.existsSync(outPath)) outPath = path.join(stageDir, outName.replace(/\.json$/i, '_校对.json'))
           fs.writeFileSync(outPath, JSON.stringify(data, null, 2) + '\n', 'utf8')
-          return {
-            ok: true, output: outPath, applied, keys: Object.keys(edits).length,
-            unknown, diff: { changed: d.changed.length, added: d.added.length, removed: d.removed.length },
+          const diff = { changed: d.changed.length, added: d.added.length, removed: d.removed.length }
+          if (target !== '待上传') {
+            return { ok: true, output: outPath, applied, keys: Object.keys(edits).length, unknown, diff }
+          }
+          // 待上传：先过 check.py 门禁，再把临时文件移到 待上传
+          const gate = runCheck(r.paths, outPath)
+          if (gate.ok !== true) {
+            try { fs.unlinkSync(outPath) } catch { /* ignore */ }
+            return { ok: false, error: 'check.py 未通过，未进入 待上传', code: 'CHECK_FAILED', gate, unknown, diff }
+          }
+          const dstDir = path.join(root, '待上传')
+          fs.mkdirSync(dstDir, { recursive: true })
+          const dst = path.join(dstDir, base)
+          try {
+            if (fs.existsSync(dst)) {
+              const a = fs.readFileSync(outPath); const b = fs.readFileSync(dst)
+              if (a.equals(b)) {
+                fs.unlinkSync(outPath)
+                return { ok: true, already: true, output: dst, applied, gate, unknown, diff }
+              }
+              fs.unlinkSync(outPath)
+              return { ok: false, error: '待上传已有同名但内容不同的文件，未覆盖', code: 'TARGET_EXISTS', gate }
+            }
+            fs.renameSync(outPath, dst)
+            return { ok: true, promoted: true, output: dst, applied, gate, unknown, diff }
+          } catch (e) {
+            return { ok: false, error: (e as Error).message, code: 'PROMOTE_FAILED', gate }
           }
         } catch (e) {
           return { ok: false, error: (e as Error).message, code: 'MODDIFF_WRITE_FAILED' }
+        }
+      },
+    },
+
+    {
+      method: 'GET',
+      path: '/handian/api/stage/list',
+      /**
+       * 列出阶段目录里的 JSON（校对/发布流水线用）。
+       * `stage` 只允许投稿/待上传三条：待审查/新译、待审查/回流、待上传。
+       */
+      handler: (req) => {
+        const r = rt()
+        const root = projectRoot(r.paths)
+        const allowed = ['待审查/新译', '待审查/回流', '待上传']
+        const stage = String(q(req, 'stage') || '待审查/新译')
+        if (!allowed.includes(stage)) return { ok: false, error: '不允许的阶段：' + stage }
+        const dir = path.join(root, stage)
+        const files: Array<{ name: string; size: number; at: string }> = []
+        try {
+          if (fs.existsSync(dir)) {
+            for (const name of fs.readdirSync(dir)) {
+              if (!name.endsWith('.json')) continue
+              const st = fs.statSync(path.join(dir, name))
+              files.push({ name, size: st.size, at: st.mtime.toISOString() })
+            }
+          }
+        } catch (e) { return { ok: false, error: (e as Error).message } }
+        files.sort((a, b) => b.at.localeCompare(a.at))
+        return { ok: true, stage, files }
+      },
+    },
+
+    {
+      method: 'POST',
+      path: '/handian/api/stage/promote',
+      /**
+       * 校对通过 → 待上传。
+       *
+       * 只接受「待审查/新译」「待审查/回流」里的 .json；
+       * 先跑 check.py（门禁），通过后**移动**到 待上传；
+       * 目标已存在且内容不同 → 拒绝（不静默覆盖）。失败会留下原文件。
+       */
+      handler: (_req, body) => {
+        const r = rt()
+        const root = projectRoot(r.paths)
+        const rel = String(body?.file || '').replace(/\\/g, '/').replace(/^\/+/, '')
+        const lanes = ['待审查/新译', '待审查/回流']
+        const lane = lanes.find((x) => rel.startsWith(x + '/'))
+        if (!lane) return { ok: false, error: '只接受 待审查/新译 或 待审查/回流 下的文件' }
+        const src = path.join(root, lane, path.basename(rel))
+        if (!fs.existsSync(src)) return { ok: false, error: '文件不存在：' + rel }
+        const gate = runCheck(r.paths, src)
+        if (gate.ok !== true) {
+          return {
+            ok: false, error: '校对门禁未通过，未移动', code: 'CHECK_FAILED',
+            gate, from: rel,
+          }
+        }
+        const dstDir = path.join(root, '待上传')
+        fs.mkdirSync(dstDir, { recursive: true })
+        const dst = path.join(dstDir, path.basename(src))
+        try {
+          if (fs.existsSync(dst)) {
+            const a = fs.readFileSync(src); const b = fs.readFileSync(dst)
+            if (!a.equals(b)) {
+              return { ok: false, error: '待上传已有同名但内容不同的文件，未覆盖', code: 'TARGET_EXISTS', from: rel, to: path.relative(root, dst).replace(/\\/g, '/') }
+            }
+            fs.unlinkSync(src)
+            return { ok: true, moved: false, already: true, gate, from: rel, to: path.relative(root, dst).replace(/\\/g, '/') }
+          }
+          fs.renameSync(src, dst)
+          return { ok: true, moved: true, gate, from: rel, to: path.relative(root, dst).replace(/\\/g, '/') }
+        } catch (e) {
+          return { ok: false, error: (e as Error).message, code: 'PROMOTE_FAILED', gate }
         }
       },
     },

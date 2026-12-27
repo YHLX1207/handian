@@ -44,6 +44,8 @@
         const [modDiffDraft, setModDiffDraft] = useState<Record<string, { newZh?: string }>>({})
         /** 行内三源对照：{ id, res } */
         const [modDiffLook, setModDiffLook] = useState<any>(null)
+        /** 待审查（新译/回流）文件列表：校对通过 → 待上传 */
+        const [stageFiles, setStageFiles] = useState<Array<{ lane: string; name: string; size: number; at: string }>>([])
         /** 诊断页 */
         const [diag, setDiag] = useState<any>(null)
         const [buildInfo, setBuildInfo] = useState<any>(null)
@@ -640,14 +642,37 @@
           }
         }, [modDiffOld, modDiffNew])
 
-        /** 写出校对结果：新版本完整副本 + 改过的译文 → 待审查/新译（不覆盖旧文件）。 */
-        const saveModDiffResult = useCallback((dirty: Array<[string, { newZh?: string }]>) => guard(async () => {
+        /** 写出校对结果：新版本完整副本 + 改过的译文 → 待审查/新译 或 待上传。 */
+        const saveModDiffResult = useCallback((dirty: Array<[string, { newZh?: string }]>, target: '待审查/新译' | '待上传' = '待审查/新译') => guard(async () => {
           const edits: Record<string, string> = {}
           for (const [k, v] of dirty) edits[k] = String(v.newZh || '')
-          const d = await post('/handian/api/moddiff', { old: modDiffOld.trim(), new: modDiffNew.trim(), edits })
-          if (!d.ok) throw new Error(String(d.error || '写出失败'))
-          pushToast('已写出：' + String(d.output || '') + '（' + String(d.applied || 0) + ' 条改动）')
+          const d = await post('/handian/api/moddiff', {
+            old: modDiffOld.trim(), new: modDiffNew.trim(), edits, target,
+          })
+          if (!d.ok) throw new Error(String(d.error || '写出失败') + (d.gate?.detail ? '：' + d.gate.detail : ''))
+          if (d.promoted) pushToast('已通过 check.py，进入 待上传：' + String(d.output || ''))
+          else if (d.already) pushToast('待上传已有相同文件（已去重）')
+          else pushToast('已写出：' + String(d.output || '') + '（' + String(d.applied || 0) + ' 条改动）')
         }), [guard, modDiffOld, modDiffNew])
+
+        /** 待审查文件列表（新译 + 回流）。 */
+        const loadStageFiles = useCallback(() => guard(async () => {
+          const a = await api('/handian/api/stage/list', { stage: '待审查/新译' })
+          const b = await api('/handian/api/stage/list', { stage: '待审查/回流' })
+          setStageFiles([
+            ...(a.files || []).map((f: any) => ({ lane: '新译', ...f })),
+            ...(b.files || []).map((f: any) => ({ lane: '回流', ...f })),
+          ])
+        }), [guard])
+
+        /** 校对通过 → 待上传（check.py 门禁后移动）。 */
+        const promoteStageFile = useCallback((lane: string, name: string) => guard(async () => {
+          const file = (lane === '回流' ? '待审查/回流/' : '待审查/新译/') + name
+          const d = await post('/handian/api/stage/promote', { file })
+          if (!d.ok) throw new Error(String(d.error || '转待上传失败') + (d.gate?.detail ? '：' + d.gate.detail : ''))
+          pushToast(d.already ? '待上传已有相同文件（已去重）' : ('已通过 check.py → 待上传：' + String(d.to || '')))
+          void loadStageFiles()
+        }), [guard, loadStageFiles])
 
         /** 清空增量指纹：下次体检把所有问题当新的报一遍。 */
         const resetIncr = useCallback(() => guard(async () => {
