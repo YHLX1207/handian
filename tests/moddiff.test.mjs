@@ -65,8 +65,13 @@ test('版本对比：新增与删除分别列出', () => {
       path.join(c.root, '待汉化', 'o.json'),
       path.join(c.root, '待汉化', 'n.json'),
     )
-    assert.deepEqual(d.added, ['fresh'])
-    assert.deepEqual(d.removed, ['gone'])
+    assert.deepEqual(d.added.map((x) => x.key), ['fresh'])
+    assert.equal(d.added[0].en, 'F', '新增 key 要带英文原文')
+    assert.equal(d.added[0].zh, 'f', '新增 key 要带当前译文')
+    assert.equal(d.added[0].domain, 'UI')
+    assert.deepEqual(d.removed.map((x) => x.key), ['gone'])
+    assert.equal(d.removed[0].en, 'G', '删除 key 要带旧英文')
+    assert.equal(d.removed[0].zh, 'g', '删除 key 要带旧译文')
     assert.equal(d.changed.length, 0)
   } finally { c.cleanup() }
 })

@@ -39,6 +39,11 @@
         const [modDiffOld, setModDiffOld] = useState('')
         const [modDiffNew, setModDiffNew] = useState('')
         const [modDiffRes, setModDiffRes] = useState<any>(null)
+        /** 升级复核：逐 key 的校对标记（todo/keep）与改过的新译文 */
+        const [modDiffPick, setModDiffPick] = useState<Record<string, string>>({})
+        const [modDiffDraft, setModDiffDraft] = useState<Record<string, { newZh?: string }>>({})
+        /** 行内三源对照：{ id, res } */
+        const [modDiffLook, setModDiffLook] = useState<any>(null)
         /** 诊断页 */
         const [diag, setDiag] = useState<any>(null)
         const [buildInfo, setBuildInfo] = useState<any>(null)
@@ -568,11 +573,80 @@
           else pushToast(dryRun ? '预演完成（未写盘）' : ('已写入 ' + String(d.output || '')))
         }), [guard, autoFile])
 
-        /** 模组升级对比（纯事实）。 */
+        /** 模组升级对比（纯事实）+ 重置校对状态。 */
         const runModDiff = useCallback(() => guard(async () => {
           if (!modDiffOld.trim() || !modDiffNew.trim()) throw new Error('旧 / 新两个文件都要填')
           const d = await api('/handian/api/moddiff', { old: modDiffOld.trim(), new: modDiffNew.trim() })
           setModDiffRes(d)
+          setModDiffPick({})
+          setModDiffDraft({})
+          setModDiffLook(null)
+        }), [guard, modDiffOld, modDiffNew])
+
+        /** 行内三源对照（查原版 / 术语 / 旧译）。 */
+        const lookForDiff = useCallback((id: string, text: string) => guard(async () => {
+          if (!text.trim()) { pushToast('这条没有新英文可查', 'error'); return }
+          const res = await api('/handian/api/look', { text })
+          setModDiffLook({ id, res })
+        }), [guard])
+
+        /** 复制待校对清单（纯文本：key + 新英文 + 旧译文 + 标记）。 */
+        const copyChecklist = useCallback((changed: any[], added: any[], removed: any[], draft: Record<string, { newZh?: string }>, pick: Record<string, string>) => {
+          try {
+            const lines: string[] = ['# 升级复核待校对清单', '']
+            lines.push('## 英文变了（旧译可能不再适用）')
+            changed.forEach((c: any) => {
+              const mark = (pick[c.key] || 'todo') === 'keep' ? '[保留旧译]' : '[待重译]'
+              lines.push(`- ${mark} ${c.key} (${c.domain || ''})`)
+              lines.push(`  旧英文: ${c.oldEn || ''}`)
+              lines.push(`  新英文: ${c.newEn || ''}`)
+              lines.push(`  旧译文: ${c.oldZh || ''}`)
+              if (draft[c.key]?.newZh) lines.push(`  新译文(已填): ${draft[c.key].newZh}`)
+            })
+            if (added.length) {
+              lines.push('', '## 新增 key（待翻译）')
+              added.forEach((a: any) => {
+                lines.push(`- ${a.key} (${a.domain || ''})  ${a.en || ''}  [当前: ${a.zh || '空'}]`)
+                if (draft[a.key]?.newZh) lines.push(`  新译文(已填): ${draft[a.key].newZh}`)
+              })
+            }
+            if (removed.length) {
+              lines.push('', '## 删除 key（旧版本里有、新版本没有）')
+              removed.forEach((r: any) => lines.push(`- ${r.key} (${r.domain || ''})  ${r.en || ''}  [旧译: ${r.zh || ''}]`))
+            }
+            const text = lines.join('\n') + '\n'
+            void navigator.clipboard?.writeText?.(text)
+            pushToast('已复制待校对清单（' + changed.length + ' 条英文变了 / ' + added.length + ' 条新增）')
+          } catch (e) {
+            pushToast('复制失败：' + String((e as Error)?.message ?? e), 'error')
+          }
+        }, [])
+
+        /** 下载校对结果 JSON（只含改过的译文）。 */
+        const downloadModDiffResult = useCallback((dirty: Array<[string, { newZh?: string }]>) => {
+          try {
+            const edits: Record<string, string> = {}
+            for (const [k, v] of dirty) edits[k] = String(v.newZh || '')
+            const blob = new Blob([JSON.stringify({ old: modDiffOld.trim(), new: modDiffNew.trim(), edits }, null, 2)], { type: 'application/json' })
+            const url = URL.createObjectURL(blob)
+            const a = document.createElement('a')
+            a.href = url
+            a.download = '升级校对-' + String(modDiffNew.split('/').pop() || 'result.json').replace(/\.json$/i, '') + '.json'
+            a.click()
+            setTimeout(() => URL.revokeObjectURL(url), 2000)
+            pushToast('已生成校对结果（' + dirty.length + ' 条改动）')
+          } catch (e) {
+            pushToast('下载失败：' + String((e as Error)?.message ?? e), 'error')
+          }
+        }, [modDiffOld, modDiffNew])
+
+        /** 写出校对结果：新版本完整副本 + 改过的译文 → 待审查/新译（不覆盖旧文件）。 */
+        const saveModDiffResult = useCallback((dirty: Array<[string, { newZh?: string }]>) => guard(async () => {
+          const edits: Record<string, string> = {}
+          for (const [k, v] of dirty) edits[k] = String(v.newZh || '')
+          const d = await post('/handian/api/moddiff', { old: modDiffOld.trim(), new: modDiffNew.trim(), edits })
+          if (!d.ok) throw new Error(String(d.error || '写出失败'))
+          pushToast('已写出：' + String(d.output || '') + '（' + String(d.applied || 0) + ' 条改动）')
         }), [guard, modDiffOld, modDiffNew])
 
         /** 清空增量指纹：下次体检把所有问题当新的报一遍。 */

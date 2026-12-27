@@ -27,7 +27,9 @@ test('自动页：文件输入 + 预演 / 真跑 + 护照展示，调 /api/auto'
 
 test('模组页：档案覆盖 / 升级对比 / 界面域 三个子页签，调 modprofile + moddiff', () => {
   const t = read('tab_mod.ts')
-  assert.match(t, /档案覆盖/); assert.match(t, /升级对比/); assert.match(t, /界面域/)
+  assert.match(t, /档案覆盖/); assert.match(t, /升级复核/); assert.match(t, /界面域/)
+  assert.match(t, /人工校对辅助/); assert.match(t, /待重译/); assert.match(t, /保留旧译/)
+  assert.match(t, /复制待校对清单/); assert.match(t, /查三源/); assert.match(t, /写出校对结果/)
   assert.match(t, /\/handian\/api\/modprofile/)
   assert.match(t, /已维护/); assert.match(t, /缺 /)
   const panel = fs.readFileSync(path.join(partsDir, '08_panel.ts'), 'utf8')

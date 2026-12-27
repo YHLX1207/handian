@@ -127,7 +127,7 @@
       { id: 'settings', label: '设置', desc: '审核、注入、体检、存储迁移与多知识库' },
       { id: 'transfer', label: '导入导出', desc: 'Markdown / JSON 导入导出；默认落草稿、同名跳过' },
       { id: 'auto', label: '自动', desc: '确定性流水线：TM 复用 → 机械修正 → 门禁 → 护照（不调模型）' },
-      { id: 'mod', label: '模组', desc: '档案覆盖、模组升级纯事实对比、界面域' },
+      { id: 'mod', label: '模组', desc: '档案覆盖、升级复核（人工校对辅助）、界面域' },
       { id: 'diag', label: '诊断', desc: '构建信息、运行时、存储位置、SQLite 表与客户端上报' },
     ]
     const TAB_META: Record<string, TabMeta> = Object.fromEntries(
