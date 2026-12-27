@@ -133,7 +133,9 @@ pnpm typecheck                       # 可选：tsc --noEmit（需先 pnpm insta
 
 ```
 src/host/      宿主侧：知识库、体检、审核、上下文包、档案、自动流水线
-src/client/    内嵌面板（单入口 JS bundle）
+src/host/tools/    25 个 agent 工具（按领域）
+src/host/routes/   41 条 HTTP 路由（按领域）
+src/client/    内嵌面板（client.ts 入口 + parts/ 片段，构建期内联为单 bundle）
 tests/         单元 / 集成 / 回归测试（按模块命名）
 scripts/       构建、静态检查、自检、重载
 docs/          架构、设计决策（ADR）、作品集说明

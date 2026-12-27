@@ -2,6 +2,31 @@
 
 本文件记录汉典（Handian）的**实质性变化**。格式按版本倒序，类型分组参考 Keep a Changelog。
 
+## 2.1.0 — 2026-12-27
+
+### 重构（不改变对外行为）
+
+- **仓库布局**：`build/lint/reload/selfcheck` 移入 `scripts/`；`lib/` 构建产物不再入库（`.gitignore`）。
+  clone 后先 `node scripts/build.mjs` 再安装/测试。
+- **`tools.ts` 拆分**：25 个工具按领域拆到 `src/host/tools/{ui,kb,mod,ops}.ts`，
+  `tools.ts` 只保留作用域守卫、`when` 与会话可见性调度；共享类型与路径闸在 `tools/shared.ts`，库外策略在 `tools/policy.ts`。
+- **`route.ts` 拆分**：41 条 HTTP 路由按领域拆到 `src/host/routes/{panel,review,kb,mod}.ts`，
+  `route.ts` 只保留 `RouteSpec` 与 `buildRoutes` 调度。
+- **`client.ts` 拆分**：3281 行入口拆成 `src/client/parts/01_core … 08_panel` 片段，
+  `scripts/build.mjs` 构建时按 `@@PART` 标记内联成单文件 `lib/client/client.js`（`__ModuleLoader__` 单入口约束不变）。
+- **测试按被测模块归位**：删除 `audit*.test.mjs` / `maintenance*.test.mjs` 批次文件，
+  用例并入 `changes/incremental/learn/prep/modprofile/look/search/yamlite/paths/scope/lint` 等模块测试；
+  新增 `tests/_helpers.mjs` 共享临时知识库夹具。**测试总数仍为 569。**
+- **文档与 CI**：新增 `docs/ARCHITECTURE.md`、`docs/DESIGN_DECISIONS.md`（8 条 ADR）、`docs/PORTFOLIO.md`；
+  CI 工作流模板在 `docs/github-workflow-ci.yml`（当前凭据缺 `workflow` scope，故未直接放在 `.github/workflows/`）。
+
+### 验证
+
+- `node --test "tests/**/*.test.mjs"`：569 / 569 通过
+- `node scripts/selfcheck.mjs`：39 / 39
+- `node scripts/lint.mjs`：0 error
+- `node tests/parity.mjs`：18 / 18
+
 ## 2.0.1 — 2026-12-23
 
 ### 新增
