@@ -18,7 +18,7 @@
   用例并入 `changes/incremental/learn/prep/modprofile/look/search/yamlite/paths/scope/lint` 等模块测试；
   新增 `tests/_helpers.mjs` 共享临时知识库夹具。**测试总数仍为 569。**
 - **文档与 CI**：新增 `docs/ARCHITECTURE.md`、`docs/DESIGN_DECISIONS.md`（8 条 ADR）、`docs/PORTFOLIO.md`；
-  CI 工作流模板在 `docs/github-workflow-ci.yml`（当前凭据缺 `workflow` scope，故未直接放在 `.github/workflows/`）。
+  CI 工作流在 `.github/workflows/ci.yml`（Node 22/24 矩阵：build → lint → selfcheck → tests → parity）。
 
 ### 验证
 
