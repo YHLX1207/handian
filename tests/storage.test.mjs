@@ -635,8 +635,12 @@ test('A4 恢复：route/tools 的 restore 分支把 resetRuntime 放在 finally 
   const toolsDir = path.join(ROOT, 'src', 'host', 'tools')
   const toolSrc = fs.readdirSync(toolsDir).filter((f) => f.endsWith('.ts'))
     .map((f) => fs.readFileSync(path.join(toolsDir, f), 'utf8')).join('\n')
-  for (const f of ['route.ts', '__tools__']) {
-    const src = f === '__tools__' ? toolSrc : fs.readFileSync(path.join(ROOT, 'src', 'host', f), 'utf8')
+  const routesDir = path.join(ROOT, 'src', 'host', 'routes')
+  const routeSrc = fs.readFileSync(path.join(ROOT, 'src', 'host', 'route.ts'), 'utf8') + '\n' +
+    fs.readdirSync(routesDir).filter((f) => f.endsWith('.ts'))
+      .map((f) => fs.readFileSync(path.join(routesDir, f), 'utf8')).join('\n')
+  for (const f of ['route.ts', 'tools']) {
+    const src = f === 'tools' ? toolSrc : routeSrc
     // 断言存在 `try { … restoreBackup … } finally { … resetRuntime() … }` 的形态
     assert.match(
       src,
@@ -647,7 +651,10 @@ test('A4 恢复：route/tools 的 restore 分支把 resetRuntime 放在 finally 
 })
 
 test('A5 迁移：HTTP 入口先 setFrozen(true)，并自己开独立连接', () => {
-  const src = fs.readFileSync(path.join(ROOT, 'src', 'host', 'route.ts'), 'utf8')
+  const rdir = path.join(ROOT, 'src', 'host', 'routes')
+  const src = fs.readFileSync(path.join(ROOT, 'src', 'host', 'route.ts'), 'utf8') + '\n' +
+    fs.readdirSync(rdir).filter((f) => f.endsWith('.ts'))
+      .map((f) => fs.readFileSync(path.join(rdir, f), 'utf8')).join('\n')
   assert.match(src, /setFrozen\(true\)/, '迁移前必须冻结（否则面板轮询会把旧库重新打开并写入）')
   assert.match(src, /openIndependentDb\(/, '冻结后单例不可用，必须用独立连接喂给 migrate()')
   assert.match(src, /setFrozen\(false\)/, '搬完必须解冻')
