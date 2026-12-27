@@ -420,3 +420,24 @@ test('导出到文件：写盘成功且内容可再解析', () => {
     assert.equal(back[0].slug, 'w1')
   } finally { c.cleanup() }
 })
+
+
+// ── 原批次审计回归（已按被测模块归位）──────────────────────────
+
+test('⑤ import：支持 mode=files（按磁盘 .md 重建索引 —— 早先从没接线）', async () => {
+  const { buildRoutes } = await imp('route.js')
+  const idx = await imp('index.js')
+  const c = fresh()
+  try {
+    // 在 50_知识 下放一篇 .md
+    const d = path.join(c.kb, '50_知识')
+    fs.writeFileSync(path.join(d, 'probe-doc.md'),
+      '---\ntitle: 探针\nkind: issue\n---\n\n正文\n', 'utf8')
+    const routes = buildRoutes(() => ({ db: c.db, paths: c.paths, config: {} }), undefined)
+    const post = routes.find((r) => r.path === '/handian/api/import' && r.method === 'POST')
+    const out = post.handler({}, { mode: 'files' })   // 默认预演
+    assert.equal(out.ok, true)
+    assert.equal(out.mode, 'files')
+    assert.ok('dryRun' in out || 'total' in out, '应报扫描结果')
+  } finally { c.cleanup(); idx.resetRuntime() }
+})

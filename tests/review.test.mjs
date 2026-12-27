@@ -176,3 +176,236 @@ test('版本：回退也是追加，回退前存恢复点', () => {
     assert.ok(after.length > stamps.length, '回退应追加新版本')
   } finally { c.cleanup() }
 })
+
+
+// ── 原批次审计回归（已按被测模块归位）──────────────────────────
+
+test('bug5：候选没写 locator 时，批准**不该崩**（node:sqlite 不接受 undefined）', async () => {
+  const R = await imp('review.js')
+  const c = fresh()
+  try {
+    // 故意只给 kind + ref（locator 是类型上的可选项）
+    const p = R.createProposal(c.db, 'create', {
+      title: '无 locator 的候选', body: '内容', kind: 'issue',
+      sources: [{ kind: 'session', ref: '某次会话' }],
+    }, { origin: 'test' })
+    // 原来这里 TypeError: Provided value cannot be bound to SQLite parameter 5
+    assert.doesNotThrow(() => R.approve(c.db, c.paths, p.id, {}),
+      '**locator 缺省不该让整次批准崩掉**')
+    assert.equal(R.getProposal(c.db, p.id).status, 'approved')
+  } finally { c.cleanup() }
+})
+
+test('bug5：locator 为空时写库**不抛**，且能读回来（空串）', async () => {
+  const R = await imp('review.js')
+  const store = await imp('store.js')
+  const c = fresh()
+  try {
+    const p = R.createProposal(c.db, 'create', {
+      title: '空 locator', body: '正文内容', kind: 'issue',
+      sources: [{ kind: 'file', ref: 'x.md', locator: '' }],
+    }, { origin: 'test' })
+    // ⚠️ `createProposal` 的返回里**没有 slug**（那是 approve 的返回值）
+    const ap = R.approve(c.db, c.paths, p.id, {})
+    const d = store.getDoc(c.db, ap.slug)
+    assert.ok(d, '应能读回文档：' + JSON.stringify(ap))
+    const srcs = d.sources ?? []
+    assert.equal(srcs.length, 1)
+    assert.equal(srcs[0].locator, '', '缺省应落成空串，而不是 undefined/null')
+  } finally { c.cleanup() }
+})
+
+test('审核误拒：`unreject` 把 rejected 退回 pending', async () => {
+  const R = await imp('review.js')
+  const c = fresh()
+  try {
+    const p = R.createProposal(c.db, 'create', {
+      title: '误拒', body: '内容', kind: 'issue', sources: [{ kind: 'session', ref: 't' }],
+    }, { origin: 'test' })
+    R.reject(c.db, p.id, '手滑')
+    assert.equal(R.getProposal(c.db, p.id).status, 'rejected')
+    const out = R.unreject(c.db, p.id, '点错了', 'test')
+    assert.equal(out.status, 'pending', '**应退回待审**')
+  } finally { c.cleanup() }
+})
+
+test('审核误拒：撤销会**清掉 decided_at / decided_by**（否则数据自相矛盾）', async () => {
+  const R = await imp('review.js')
+  const c = fresh()
+  try {
+    const p = R.createProposal(c.db, 'create', {
+      title: 'x', body: 'y', kind: 'issue', sources: [{ kind: 'session', ref: 't' }],
+    }, { origin: 'test' })
+    R.reject(c.db, p.id, '手滑')
+    const dec = R.getProposal(c.db, p.id)
+    assert.ok(dec.decidedAt || dec.decidedBy, '拒绝后应有决定痕迹')
+    R.unreject(c.db, p.id, '')
+    const after = R.getProposal(c.db, p.id)
+    assert.equal(after.decidedAt, '', '退回后 decided_at 应清空')
+    assert.equal(after.decidedBy, '', '退回后 decided_by 应清空')
+  } finally { c.cleanup() }
+})
+
+test('审核误拒：审核日志**只追加**（保留最初的 rejected 记录）', async () => {
+  const R = await imp('review.js')
+  const c = fresh()
+  try {
+    const p = R.createProposal(c.db, 'create', {
+      title: 'x', body: 'y', kind: 'issue', sources: [{ kind: 'session', ref: 't' }],
+    }, { origin: 'test' })
+    R.reject(c.db, p.id, '手滑拒绝')
+    R.unreject(c.db, p.id, '点错了')
+    const acts = c.db.prepare('SELECT action FROM review_log WHERE proposal_id=? ORDER BY id')
+      .all(p.id).map((r) => r.action)
+    assert.deepEqual(acts, ['created', 'rejected', 'unrejected'],
+      '历史不该被抹掉 —— 能看出「谁拒过、谁又捞回来」')
+  } finally { c.cleanup() }
+})
+
+test('审核误拒：**已批准的不让撤销**（应走版本回退，不是撤销审批）', async () => {
+  const R = await imp('review.js')
+  const c = fresh()
+  try {
+    const p = R.createProposal(c.db, 'create', {
+      title: 'x', body: 'y', kind: 'issue', sources: [{ kind: 'session', ref: 't' }],
+    }, { origin: 'test' })
+    R.approve(c.db, c.paths, p.id, {})
+    assert.throws(() => R.unreject(c.db, p.id, ''), /已批准/)
+  } finally { c.cleanup() }
+})
+
+test('审核误拒：**还待审的不让撤销**（无意义）', async () => {
+  const R = await imp('review.js')
+  const c = fresh()
+  try {
+    const p = R.createProposal(c.db, 'create', {
+      title: 'x', body: 'y', kind: 'issue', sources: [{ kind: 'session', ref: 't' }],
+    }, { origin: 'test' })
+    assert.throws(() => R.unreject(c.db, p.id, ''), /只有/)
+  } finally { c.cleanup() }
+})
+
+test('审核误拒：conflict 也能退回', async () => {
+  const R = await imp('review.js')
+  const c = fresh()
+  try {
+    const p = R.createProposal(c.db, 'create', {
+      title: 'x', body: 'y', kind: 'issue', sources: [{ kind: 'session', ref: 't' }],
+    }, { origin: 'test' })
+    // 直接置成 conflict（模拟「目标被改动」那条路）
+    c.db.prepare("UPDATE proposals SET status='conflict' WHERE id=?").run(p.id)
+    const out = R.unreject(c.db, p.id, '')
+    assert.equal(out.status, 'pending')
+  } finally { c.cleanup() }
+})
+
+test('体验：hd_review 暴露 unreject，路由也认它', async () => {
+  const idx = await imp('index.js')
+  const { registerTools } = await imp('tools.js')
+  const { buildRoutes } = await imp('route.js')
+  const tools = {}
+  registerTools({ register: (t) => { tools[t.name] = t; return () => { } } }, () => idx.getRuntime({}))
+  assert.ok('action' in tools['hd_review'].parameters.properties,
+    '**工具应暴露 action=unreject** —— 早先只能靠重提新候选救')
+  const routes = buildRoutes(() => idx.getRuntime({}), undefined)
+  assert.ok(routes.some((r) => r.path === '/handian/api/review' && r.method === 'POST'),
+    '路由应支持 POST（含 unreject）')
+  idx.resetRuntime()
+})
+
+test('① propose：支持 `create: true` 新建（面板早先只能改已有文档）', async () => {
+  const { buildRoutes } = await imp('route.js')
+  const idx = await imp('index.js')
+  const c = fresh()
+  try {
+    const routes = buildRoutes(() => ({ db: c.db, paths: c.paths, config: {} }), undefined)
+    const post = routes.find((r) => r.path === '/handian/api/review' && r.method === 'POST')
+
+    // 新建缺来源 → 必须被 P6 挡住
+    const noSrc = post.handler({}, {
+      action: 'propose', create: true,
+      payload: { title: '新知识', body: '正文' },
+    })
+    assert.equal(noSrc.ok, false, 'P6：没有来源不该进库')
+    assert.equal(noSrc.code, 'SOURCES_REQUIRED')
+
+    // 带来源 → 建出 create 候选
+    const ok = post.handler({}, {
+      action: 'propose', create: true,
+      payload: {
+        title: '新知识', body: '正文', kind: 'issue',
+        sources: [{ kind: 'session', ref: '某次会话' }],
+      },
+    })
+    assert.equal(ok.ok, true, '带来源应能新建')
+    assert.equal(ok.created, true)
+    assert.equal(ok.proposal.action, 'create')
+    assert.equal(ok.proposal.status, 'pending', '**落草稿，批准才生效**')
+
+    /**
+     * 回归：**批准的 create 候选，文档必须是 approved**（2026-10-30 修）。
+     *
+     * 早期 `hd_propose` 在 payload 里写死 `status: 'draft'`，
+     * `approve()` 的 create 分支又原样采用 payload.status →
+     * 「点了批准、队列记 approved，正文却还是 draft」。
+     * 实测批量批 23 条，23 篇全挂 draft，`hd_get`/`hd_ask` 也报 draft，
+     * 后续 agent 按 AGENTS.md「draft 不能当已确认事实」直接拒用。
+     *
+     * 这里同时钉两件事：payload 里不该带 status；批准后文档应是 approved。
+     */
+    assert.ok(
+      !('status' in (ok.proposal.payload ?? {})),
+      'hd_propose 不该在 payload 里塞 status —— 会让批准后的文档停在 draft',
+    )
+    const R = await imp('review.js')
+    const S = await imp('store.js')
+    const out = R.approve(c.db, c.paths, ok.proposal.id)
+    assert.equal(out.slug, '新知识')
+    const doc = S.getDoc(c.db, out.slug)
+    assert.equal(doc.status, 'approved', '批准后的知识必须是 approved，不能停在 draft')
+    // 磁盘 frontmatter 也要跟上（否则只修了索引、正文还写着 draft）
+    const md = fs.readFileSync(doc.path, 'utf8')
+    assert.ok(/^status:\s*approved\s*$/m.test(md), '正文 frontmatter 的 status 也必须是 approved')
+
+    /**
+     * 回归：**update 候选能改 sources**（2026-10-30 修）。
+     *
+     * 早先 `approve()` 的 update 分支给 8 个字段都写了 `if (payload.x)`，
+     * 唯独漏掉 `sources` —— 它在 create 用过两次（校验、写入），
+     * update 时被**静默丢弃**：提交成功、批准成功，证据链却一字未变。
+     */
+    const upd = R.createProposal(c.db, 'update', {
+      body: doc.body,
+      sources: [{ kind: 'file', ref: '新证据.md' }],
+    }, { targetSlug: out.slug })
+    R.approve(c.db, c.paths, upd.id)
+    const after = S.getDoc(c.db, out.slug)
+    assert.equal(after.sources.length, 1, 'update 后 sources 应被替换为新证据')
+    assert.equal(after.sources[0].ref, '新证据.md', 'sources 内容要真的变过来')
+  } finally { c.cleanup(); idx.resetRuntime() }
+})
+
+test('A3 删除：批准 delete 后 .md 一并删除，再次同步不会复活', () => {
+  const reviewMod = review
+  const c = fresh()
+  try {
+    store.writeDoc(c.db, c.paths, {
+      id: 'gone', slug: 'gone', title: 'gone', kind: 'issue', status: 'approved',
+      verifyState: 'observed', confidence: 'medium', tags: ['x'], parent: '', path: '',
+      body: '正文', sources: [{ kind: 'file', ref: 'a', locator: '' }],
+      createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+    })
+    const doc = store.getDoc(c.db, 'gone')
+    assert.ok(fs.existsSync(doc.path), '写入后 .md 应存在')
+    const p = reviewMod.createProposal(c.db, 'delete', {}, { targetSlug: 'gone' })
+    reviewMod.approve(c.db, c.paths, p.id)
+    assert.equal((c.db.prepare('SELECT COUNT(*) AS c FROM docs').get()).c, 0)
+    assert.ok(!fs.existsSync(doc.path), '**.md 必须被删掉**（早先只删索引，文件还在）')
+    assert.equal((c.db.prepare('SELECT COUNT(*) AS c FROM versions').get()).c, 0, '版本不该留孤儿')
+    assert.equal((c.db.prepare('SELECT COUNT(*) AS c FROM tags').get()).c, 0)
+    assert.equal((c.db.prepare('SELECT COUNT(*) AS c FROM sources').get()).c, 0)
+    store.syncFromDisk(c.db, c.paths)
+    assert.equal((c.db.prepare('SELECT COUNT(*) AS c FROM docs').get()).c, 0,
+      '再次同步后**不能复活**（早先会变回 1 条）')
+  } finally { c.cleanup() }
+})

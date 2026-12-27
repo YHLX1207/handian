@@ -50,7 +50,7 @@ const used = extract(bundleText)
 const real = realTokens()
 
 test('客户端 bundle 里确实用了主题令牌（不是硬编码颜色）', () => {
-  assert.ok(bundleText, '应先构建：node build.mjs')
+  assert.ok(bundleText, '应先构建：node scripts/build.mjs')
   assert.ok(used.size >= 10, `应至少用 10 个令牌，实际 ${used.size}`)
 })
 

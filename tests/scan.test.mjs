@@ -153,3 +153,43 @@ test('真实数据对照：R19 与当前基线一致（2026-12-16）', async () 
   // 真正的基线漂移由 tests/parity.mjs 的指纹 + 基线负责。
   assert.match(r19.title, /^跨文件一英多译：\d+ 组，涉及 \d+ 条目$/)
 })
+
+
+// ── 原批次审计回归（已按被测模块归位）──────────────────────────
+
+test('R19：纯颜色词与连接词不报（红/红色 不是术语冲突）', () => {
+  const f = fixture()
+  try {
+    const entries = [
+      { en: 'Red', zh: '红', file: 'a.json', group: 'UI', key: 'k1', mod: 'A' },
+      { en: 'Red', zh: '红色', file: 'b.json', group: 'UI', key: 'k2', mod: 'B' },
+      { en: 'and', zh: '与', file: 'a.json', group: 'UI', key: 'k3', mod: 'A' },
+      { en: 'and', zh: '和', file: 'b.json', group: 'UI', key: 'k4', mod: 'B' },
+    ]
+    assert.equal(scan.checkCrossFile(entries), null, '颜色词/连接词不该进 R19')
+  } finally { f.cleanup() }
+})
+
+test('R19：跨模组同词、各自内部唯一时不报（不同模组的语境差异）', () => {
+  const f = fixture()
+  try {
+    const entries = [
+      { en: 'Weight', zh: '重量', file: 'a.json', group: 'ItemName', key: 'k1', mod: 'A' },
+      { en: 'Weight', zh: '体重', file: 'b.json', group: 'IG_UI', key: 'k2', mod: 'B' },
+    ]
+    assert.equal(scan.checkCrossFile(entries), null, '两个模组各自自洽，不是可裁决的分歧')
+  } finally { f.cleanup() }
+})
+
+test('R19：同一模组内部多译仍然要报（这是真问题）', () => {
+  const f = fixture()
+  try {
+    const entries = [
+      { en: 'Grappling Hook', zh: '钩爪', file: 'a.json', group: 'ItemName', key: 'k1', mod: 'A' },
+      { en: 'Grappling Hook', zh: '飞爪', file: 'b.json', group: 'ItemName', key: 'k2', mod: 'A' },
+    ]
+    const r = scan.checkCrossFile(entries)
+    assert.ok(r, '同模组内两种译法必须报')
+    assert.equal(r.items[0].en, 'Grappling Hook')
+  } finally { f.cleanup() }
+})

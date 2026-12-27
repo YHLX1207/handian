@@ -607,3 +607,82 @@ test('恢复：安全备份的说明写明「恢复前」', () => {
   } finally { c.cleanup() }
 })
 
+
+// ── 原批次审计回归（已按被测模块归位）──────────────────────────
+
+test('A4 恢复：restoreBackup 会让调用方手里的句柄失效（因此必须 finally 重置运行时）', () => {
+  const c = fresh()
+  try {
+    mkDoc(c, 'a', '正文')
+    const b = storage.createBackup(c.paths, '测试备份')
+    const name = path.basename(b.file)
+
+    // 记下调用方手里的句柄（= _runtime.db）
+    const callerDb = c.db
+    const out = storage.restoreBackup(c.paths, name)
+    assert.equal(out.restored, true)
+
+    assert.throws(
+      () => callerDb.prepare('SELECT COUNT(*) AS c FROM docs').get(),
+      /not open/i,
+      '**恢复后原句柄必然失效** —— 所以调用方必须在 finally 里 resetRuntime()，' +
+      '否则一旦 restoreBackup 抛错（计数不符/复制失败），运行时留在半死状态',
+    )
+  } finally { c.cleanup() }
+})
+
+test('A4 恢复：route/tools 的 restore 分支把 resetRuntime 放在 finally 里', () => {
+  for (const f of ['route.ts', 'tools.ts']) {
+    const src = fs.readFileSync(path.join(ROOT, 'src', 'host', f), 'utf8')
+    // 断言存在 `try { … restoreBackup … } finally { … resetRuntime() … }` 的形态
+    assert.match(
+      src,
+      /try\s*\{[\s\S]{0,400}?[Rr]estore(?:Backup)?\([\s\S]{0,400}?\}\s*finally\s*\{[\s\S]{0,120}?resetRuntime\(\)/,
+      `${f}: resetRuntime() 必须在 finally 里（早先只在成功路径）`,
+    )
+  }
+})
+
+test('A5 迁移：HTTP 入口先 setFrozen(true)，并自己开独立连接', () => {
+  const src = fs.readFileSync(path.join(ROOT, 'src', 'host', 'route.ts'), 'utf8')
+  assert.match(src, /setFrozen\(true\)/, '迁移前必须冻结（否则面板轮询会把旧库重新打开并写入）')
+  assert.match(src, /openIndependentDb\(/, '冻结后单例不可用，必须用独立连接喂给 migrate()')
+  assert.match(src, /setFrozen\(false\)/, '搬完必须解冻')
+})
+
+test('A5 迁移：迁移后经旧连接写入的内容不会进新库（证明必须冻结）', () => {
+  const c = fresh()
+  try {
+    mkDoc(c, 'before', '正文')
+    const target = path.join(c.root, '新派生')
+    const out = storage.migrate(c.db, c.paths, {}, target, { apply: true, keepOld: true, actor: 'test' })
+    assert.equal(out.moved, true)
+
+    // 迁移后仍用旧连接写（模拟「没有冻结 → 面板轮询把旧库重新打开」）
+    mkDoc(c, 'after', '正文')
+
+    // 按指针打开新库
+    dbMod.closeDb()
+    const dbNew = dbMod.openDb(path.join(target, 'database', 'handian.db'))
+    assert.equal(
+      dbNew.prepare("SELECT COUNT(*) AS c FROM docs WHERE slug='after'").get().c, 0,
+      '**迁移后经旧连接写的内容在新库里看不到** —— 这正是必须冻结的理由',
+    )
+  } finally { c.cleanup() }
+})
+
+test('C3 备份时间：从目录名还原时刻（不再恒等 replace 退回 mtime）', () => {
+  const c = fresh()
+  try {
+    fs.mkdirSync(path.join(c.paths.backupsDir, 'backup_2026-10-27T06-39-18-698Z'), { recursive: true })
+    fs.mkdirSync(path.join(c.paths.backupsDir, 'backup_2026-10-28T11-02-03-004Z'), { recursive: true })
+    const list = storage.listBackups(c.paths)
+    assert.equal(list.length, 2)
+    const byName = Object.fromEntries(list.map((x) => [x.name, x.at]))
+    assert.equal(
+      byName['backup_2026-10-27T06-39-18-698Z'], '2026-10-27T06:39:18.698Z',
+      '**应按名字还原**（早先 new Date() 抛 RangeError → 退回 mtime）',
+    )
+    assert.equal(byName['backup_2026-10-28T11-02-03-004Z'], '2026-10-28T11:02:03.004Z')
+  } finally { c.cleanup() }
+})

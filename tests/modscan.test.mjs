@@ -362,3 +362,41 @@ test('rules：坏 rules.json 不抛（返回空表）', () => {
     assert.equal(t.total, 0)
   } finally { c.cleanup() }
 })
+
+
+// ── 原批次审计回归（已按被测模块归位）──────────────────────────
+
+test('B11 面板界面域：读 totals.* 与 byFile[].domains，不再读顶层 translated/untranslated', () => {
+  // 去掉注释：修法说明里原样引用了旧字段名，全文正则会假阳性
+  const client = fs.readFileSync(path.join(ROOT, 'src', 'client', 'client.ts'), 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n')
+  assert.doesNotMatch(client, /modscanData\.translated/,
+    '**不得**读顶层 translated（服务端给的是 totals.translated）')
+  assert.doesNotMatch(client, /modscanData\.untranslated/,
+    '**不得**读 untranslated（服务端字段是 totals.missing）')
+  assert.doesNotMatch(client, /modscanData\.domains/,
+    '**不得**读顶层 domains（域只在 byFile[].domains 里）')
+  assert.match(client, /modscanData\?\.totals/, '应读 totals')
+  assert.match(client, /sameEnDiffZh/, '「同英文不同译文」那一栏应接上')
+})
+
+test('B11 服务端 modscan 返回的形状确实是 totals + byFile', async () => {
+  const modscan = await imp('modscan.js')
+  const c = fresh()
+  try {
+    fs.mkdirSync(path.join(c.root, '已上传'), { recursive: true })
+    fs.writeFileSync(path.join(c.root, '已上传', 'x.json'), JSON.stringify({
+      M: { ItemName: { k1: { OriginalText: 'Thing', 'Translated_zh-CN': '东西' } } },
+    }), 'utf8')
+    fs.mkdirSync(path.join(c.root, '待汉化'), { recursive: true })
+    fs.copyFileSync(path.join(c.root, '已上传', 'x.json'),
+      path.join(c.root, '待汉化', 'x.json'))
+    const r = modscan.scanAll(c.paths)
+    assert.ok(r.totals, '必须有 totals')
+    assert.equal(typeof r.totals.translated, 'number')
+    assert.equal(typeof r.totals.missing, 'number')
+    assert.ok(Array.isArray(r.byFile), '必须有 byFile')
+    assert.ok(!('translated' in r), '顶层不该有 translated（面板早先就是读错的这个）')
+  } finally { c.cleanup() }
+})

@@ -109,19 +109,35 @@ agent 按列表**一次处理一个文件**：每个都走 `hd_prep` → 翻译/
 
 ## 安装
 
+仓库只提交 `src/`（`lib/` 是构建产物，不入库）。clone 后先构建再安装：
+
 ```powershell
+node scripts/build.mjs                                # .ts → lib/*.js（零第三方依赖）
 dsh plugin --profile desktop add file:<本包目录或 .tgz>
 ```
 
-安装或升级后可用 `node reload.mjs` 重载；只有组件新增/删除才需要重启 DSH。
+安装或升级后可用 `node scripts/reload.mjs` 重载；只有组件新增/删除才需要重启 DSH。
 
 ## 开发
 
 ```powershell
-node build.mjs                       # .ts → lib/*.js（Node 内置类型剥离，零第三方依赖）
-node --test "tests/**/*.test.mjs"    # 568 项
-node selfcheck.mjs                   # 39 项插件清单审计
+node scripts/build.mjs               # 构建 src/ → lib/
+node scripts/lint.mjs                # 零依赖静态检查
+node --test "tests/**/*.test.mjs"    # 569 项测试
+node scripts/selfcheck.mjs           # 39 项插件清单审计
 node tests/parity.mjs                # 18 项对照基线
+pnpm typecheck                       # 可选：tsc --noEmit（需先 pnpm install）
+```
+
+### 目录结构
+
+```
+src/host/      宿主侧：知识库、体检、审核、上下文包、档案、自动流水线
+src/client/    内嵌面板（单入口 JS bundle）
+tests/         单元 / 集成 / 回归测试（按模块命名）
+scripts/       构建、静态检查、自检、重载
+docs/          架构、设计决策（ADR）、作品集说明
+lib/           构建产物（gitignore，由 scripts/build.mjs 生成）
 ```
 
 ## 许可

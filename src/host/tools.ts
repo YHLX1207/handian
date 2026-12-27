@@ -181,7 +181,7 @@ export function registerTools(
    *   ① 非 agent 调用（单元测试、脚本直接调 `execute(args)`）；
    *   ② 宿主没给执行上下文。
    * 对 ①来说，「拦」没有安全收益（调用方是可信代码），却会让测试与脚本失效
-   * —— `audit.test.mjs` 就大量这么调。真正的 agent 会话**一定有 cwd**
+   * —— `tests/` 里就大量这么调。真正的 agent 会话**一定有 cwd**
    * （`session.header.cwd` 在会话创建时冻结），所以放行 ① 不影响隔离效果。
    * 写操作另有 `assertWritable` 兜底，那条仍然 fail-closed。
    */

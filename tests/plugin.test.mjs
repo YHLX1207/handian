@@ -210,3 +210,14 @@ test('插件入口：webServer 缺失时不抛错，工具照常注册', async (
   assert.ok(effects.some((e) => String(e).includes('lifecycle')), '应注册生命周期 effect')
   mod.resetRuntime()
 })
+
+
+// ── 原批次审计回归（已按被测模块归位）──────────────────────────
+
+test('清单：`dsh.client` 不设 `immediately: true`（否则每个会话都加载面板 bundle）', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
+  const client = pkg?.dsh?.client ?? {}
+  assert.notEqual(client.immediately, true,
+    '`immediately: true` 会让客户端 bundle 全局立即加载，应移除（见本条注释）')
+  assert.equal(client.platform, 'web', '面板是 web 端插件')
+})
