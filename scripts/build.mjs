@@ -49,11 +49,16 @@ function collect(dir, out = []) {
 function inlineClientParts(src, file) {
   if (path.basename(file) !== 'client.ts' || !src.includes('@@PART:')) return src
   const partsDir = path.join(path.dirname(file), 'parts')
-  return src.replace(/^\/\/ @@PART:(\w+)$/gm, (_m, name) => {
-    const f = path.join(partsDir, name + '.ts')
-    if (!fs.existsSync(f)) throw new Error(`找不到客户端片段 ${name}.ts`)
-    return fs.readFileSync(f, 'utf8').replace(/\n$/, '')
-  })
+  let out = src
+  // 片段里还可以再引用片段（如 08_panel → tab_*），最多展开 5 层
+  for (let depth = 0; depth < 5 && out.includes('@@PART:'); depth++) {
+    out = out.replace(/^[ \t]*\/\/ @@PART:(\w+)[ \t]*$/gm, (_m, name) => {
+      const f = path.join(partsDir, name + '.ts')
+      if (!fs.existsSync(f)) throw new Error(`找不到客户端片段 ${name}.ts`)
+      return fs.readFileSync(f, 'utf8').replace(/\n$/, '')
+    })
+  }
+  return out
 }
 
 /**

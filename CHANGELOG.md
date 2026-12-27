@@ -2,6 +2,21 @@
 
 本文件记录汉典（Handian）的**实质性变化**。格式按版本倒序，类型分组参考 Keep a Changelog。
 
+## 2.1.1 — 2026-12-27
+
+### 重构
+
+- **面板各标签页渲染拆分**：`src/client/parts/08_panel.ts` 从 2079 行降到约 780 行，
+  10 个标签页分支移到独立片段：
+  `tab_kb` / `tab_review` / `tab_scan` / `tab_look` / `tab_learn` /
+  `tab_versions` / `tab_changes` / `tab_settings` / `tab_transfer` / `tab_stats`。
+- `scripts/build.mjs` 的 `@@PART` 内联支持缩进标记与嵌套片段（`08_panel` → `tab_*`），
+  构建产物仍是单文件 `lib/client/client.js`，`__ModuleLoader__` 单入口约束不变。
+
+### 验证
+
+- 测试 569 / 569、自检 39 / 39、lint 0 error、parity 18 / 18；构建产物已同步到安装副本。
+
 ## 2.1.0 — 2026-12-27
 
 ### 重构（不改变对外行为）

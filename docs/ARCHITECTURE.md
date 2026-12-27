@@ -75,7 +75,7 @@ agent / 面板 / 导入 / 增量体检
 ```
 handian/
 ├── src/host/      宿主侧源码（.ts，唯一真实来源）
-├── src/client/    面板源码
+├── src/client/    面板源码：client.ts 入口 + parts/ 片段（01_core…08_panel + tab_* 各标签页）
 ├── tests/         按被测模块命名的测试 + _helpers.mjs
 ├── scripts/       build / lint / selfcheck / reload
 ├── docs/          架构、设计决策、作品集说明
