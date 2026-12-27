@@ -112,6 +112,8 @@ test('清单：真实 sources.yml 解析出 4 个知识源且 exclude 正确', a
 test('检索：多词按 AND，中文 2 字词也查得到', async () => {
   const kbRoot = await realKbRoot()
   if (!kbRoot || !fs.existsSync(kbRoot)) return // 找不到真实库就跳过
+  // CI/新机器上没有知识文档：跳过（否则会在空库上断言「应有命中」）
+  if (!fs.existsSync(path.join(kbRoot, '10_规范'))) return
   const rt = {
     kbRoot,
     derivedDir: path.join(kbRoot, '.hd'),

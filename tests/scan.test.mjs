@@ -140,6 +140,9 @@ test('真实数据对照：R19 与当前基线一致（2026-12-16）', async () 
   const P = resolvePaths()
   const PROJ = projectRoot(P)
   if (!fs.existsSync(path.join(PROJ))) return // 没有成果就跳过
+  // CI/新机器上没有知识库语料：跳过（runScan 会得到 0 条，断言 R19 必然失败）
+  if (!fs.existsSync(path.join(P.kbRoot, '10_规范')) ||
+      !fs.existsSync(path.join(P.kbRoot, '30_语料'))) return
   const r = scan.runScan({
     ...P,
     derivedDir: path.join(P.kbRoot, '.hd'),
