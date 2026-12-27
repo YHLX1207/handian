@@ -53,6 +53,11 @@
                   style: S.btn, type: 'button',
                   onClick: () => { setTab('versions'); void loadVersions(String(doc.slug || '')) },
                 }, '版本'),
+                h('button', {
+                  className: 'hd-btn',
+                  style: S.btn, type: 'button',
+                  onClick: () => void doExportOne(String(doc.slug || '')),
+                }, '导出'),
               ),
               h('div', { className: 'hd-scroll', style: S.body }, renderMarkdown(doc.body || '', S, 'doc')),
               (doc.sources && doc.sources.length)
@@ -84,7 +89,7 @@
              * 点一下就切；不是纵向折叠卡片 —— 折叠卡片要点开才知道里面有什么，
              * 而且占满整屏，看不出「总共有哪几类」。
              *
-             * 数据一次拿全（49 篇），切换分类**不再请求**。
+             * 数据一次拿全，切换分类**不再请求**。
              */
             const groups: any[] = kbGroups || []
             const active = kbKindFilter || 'all'
@@ -184,7 +189,7 @@
                       id: 'hd-new-source', name: 'newSource',
                       'aria-label': '来源（必填，P6）',
                       className: 'hd-field', style: S.input,
-                      placeholder: '来源（必填）如：待汉化/3807750510.json 第 12 行',
+                      placeholder: '来源（必填）如：待处理/新译/3807750510.json 第 12 行',
                       value: newSource,
                       onChange: (e: any) => setNewSource(e.target.value),
                     }),

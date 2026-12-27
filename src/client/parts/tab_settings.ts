@@ -93,7 +93,7 @@
             h('div', { style: { marginTop: '8px' } },
               h('strong', null, '存储位置'),
               h('div', { style: S.meta },
-                '派生态（索引/版本/备份/审核/任务）。知识正文永远在知识库根下，搬家不会动它。'),
+                '派生态（索引/版本/备份/审核/指纹）。知识正文永远在知识库根下，搬家不会动它。'),
             ),
             st
               ? h('div', { style: S.card },
@@ -285,7 +285,7 @@
             h('div', { style: { marginTop: '8px' } },
               h('strong', null, '备份与恢复'),
               h('div', { style: S.meta },
-                '备份的是**派生态**（索引/审核/版本/任务）。恢复前会自动再备份一份当前状态，' +
+                '备份的是**派生态**（索引/审核/版本/指纹）。恢复前会自动再备份一份当前状态，' +
                 '恢复错了用那份再恢复即可。'),
             ),
             h('div', { style: S.bar },
@@ -297,6 +297,10 @@
                 className: 'hd-btn', style: S.btnOn, type: 'button',
                 onClick: () => void createBackupNow(),
               }, '现在备份一份'),
+              h('button', {
+                className: 'hd-btn', style: S.btn, type: 'button',
+                onClick: () => ask('只保留最新 5 份备份？\n\n更早的会被删除，无法恢复。', () => void pruneBackupsNow(5)),
+              }, '清理旧备份（保留 5 份）'),
             ),
             backups.length
               ? h('div', null,

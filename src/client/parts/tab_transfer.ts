@@ -44,6 +44,26 @@
                 : null,
             ),
             h('div', { style: S.card },
+              h('strong', null, '按磁盘 .md 重建索引'),
+              h('div', { style: S.meta },
+                '把磁盘上的知识文件**当新知识导入**（走审核、落草稿）。与粘贴导入不同：' +
+                '它读 `50_知识` / `10_规范` 等目录的 `.md`，适合手工改坏后按文件重建。先预演再导入。'),
+              h('div', { style: S.bar },
+                h('button', {
+                  className: 'hd-btn', style: S.btn, type: 'button',
+                  onClick: () => void doImportFiles(true),
+                }, '预演（磁盘）'),
+                h('button', {
+                  className: 'hd-btn', style: S.btnOn, type: 'button',
+                  onClick: () => ask('按磁盘上的 .md 重建索引？\n\n导入的条目会进审核队列（草稿状态），同名跳过。',
+                    () => void doImportFiles(false)),
+                }, '按磁盘导入'),
+                importRes?.mode === 'files'
+                  ? h('span', { style: S.meta }, (importRes.dryRun ? '（预演）' : '（已写入）') + ' ' + String(importRes.note || ''))
+                  : null,
+              ),
+            ),
+            h('div', { style: S.card },
               h('strong', null, '导出'),
               h('div', { style: S.meta }, '整库导出为 Markdown（带 frontmatter，可进 Git）或 JSON。'),
               h('div', { style: S.bar },
@@ -54,6 +74,25 @@
                   ? h('span', { style: S.meta },
                       `${exportRes.count ?? ''} 篇　${(exportRes.text.length / 1024).toFixed(1)} KB`)
                   : null,
+              ),
+              h('div', { style: S.bar },
+                h('input', {
+                  id: 'hd-export-slug', name: 'exportSlug',
+                  'aria-label': '要单独导出的知识 slug',
+                  className: 'hd-field',
+                  style: { ...S.input, flex: '0 1 260px' },
+                  placeholder: '单篇 slug（如 弹药容器三层终裁…）',
+                  value: exportSlug,
+                  onChange: (e: any) => setExportSlug(e.target.value),
+                }),
+                h('button', {
+                  className: 'hd-btn', style: S.btn, type: 'button',
+                  onClick: () => {
+                    const s = exportSlug.trim()
+                    if (!s) { pushToast('先填要导出的 slug', 'error'); return }
+                    void doExportOne(s)
+                  },
+                }, '导出这篇'),
               ),
               exportRes
                 ? h('textarea', {

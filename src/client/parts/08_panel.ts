@@ -106,6 +106,7 @@
         const [importText, setImportText] = useState('')
         const [importRes, setImportRes] = useState<any>(null)
         const [exportRes, setExportRes] = useState<any>(null)
+        const [exportSlug, setExportSlug] = useState('')
 
         // 统计
         const [statsData, setStatsData] = useState<any>(null)
@@ -316,6 +317,20 @@
           setExportRes({ format, count: d.count, text: d.data ? JSON.stringify(d.data, null, 2) : d.text })
         }), [guard])
 
+        /** 单篇导出（Markdown，带 frontmatter）。 */
+        const doExportOne = useCallback((slug: string) => guard(async () => {
+          const d = await api('/handian/api/export', { slug })
+          setExportRes({ format: 'markdown', count: 1, slug, text: d.text })
+          pushToast('已导出「' + slug + '」')
+        }), [guard])
+
+        /** 按磁盘上的 `.md` 重建索引（当新知识导入，走审核、落草稿）。 */
+        const doImportFiles = useCallback((dryRun: boolean) => guard(async () => {
+          const d = await post('/handian/api/import', { mode: 'files', dryRun })
+          setImportRes(d)
+          if (!dryRun) pushToast('按磁盘导入完成：新建 ' + (d.created || []).length + ' 篇')
+        }), [guard])
+
         const loadChanges = useCallback(() => guard(async () => {
           setChanges(await api('/handian/api/changes'))
         }), [guard])
@@ -511,13 +526,20 @@
         /**
          * 体检页的三个补充入口（路由**早就有了**，只是面板没接）：
          *   · **增量**：只报新出现的问题（默认预演，不建候选）
-         *   · **规则对照**：18 条规则 ↔ 规范 ↔ 豁免（纯读，不靠模型）
+         *   · **规则对照**：21 条规则 ↔ 规范 ↔ 豁免（纯读，不靠模型）
          *   · **界面域**：原始 JSON 的域分布 / 跨域撞词 / 同英文不同译
          */
         const loadIncr = useCallback((dryRun = true) => guard(async () => {
           setIncr(await post('/handian/api/incremental', { dryRun }))
           if (!dryRun) await loadReview('pending')
         }), [guard])
+
+        /** 清空增量指纹：下次体检把所有问题当新的报一遍。 */
+        const resetIncr = useCallback(() => guard(async () => {
+          const d = await post('/handian/api/incremental', { reset: true })
+          setIncr({ ...(incr || {}), status: d.status || {}, note: d.note || '增量指纹已清空', dryRun: true })
+          pushToast('增量指纹已清空')
+        }), [guard, incr])
 
         const loadRules = useCallback(() => guard(async () => {
           setRulesData(await api('/handian/api/rules'))
@@ -531,6 +553,13 @@
           const d = await post('/handian/api/backups', { action: 'create', note: '面板手动备份' })
           setBackups(d.backups || [])
           pushToast('已备份（' + String(d.created?.files ?? 0) + ' 个文件）')
+        }), [guard])
+
+        /** 只保留最新 N 份备份（默认 5）。 */
+        const pruneBackupsNow = useCallback((keep = 5) => guard(async () => {
+          const d = await post('/handian/api/backups', { action: 'prune', keep })
+          setBackups(d.backups || [])
+          pushToast('已清理旧备份，保留 ' + keep + ' 份')
         }), [guard])
 
         const previewBackupByName = useCallback((name: string) => guard(async () => {
@@ -685,7 +714,7 @@
         // ⑧ 导入导出
         // @@PART:tab_transfer
 
-        // ⑨ 统计（含任务）
+        // ⑨ 统计
         // @@PART:tab_stats
 
         function renderFallback(): any {

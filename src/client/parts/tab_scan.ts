@@ -42,6 +42,10 @@
                 r.dryRun !== undefined
                   ? h('span', { style: S.meta }, r.dryRun ? '上次：预演' : '上次：真跑')
                   : null,
+                h('button', {
+                  className: 'hd-btn', style: S.btn, type: 'button',
+                  onClick: () => ask('清空增量指纹？\n\n下次体检会把所有问题当新的报一遍（候选队列可能变长）。', () => void resetIncr()),
+                }, '重置指纹'),
               ),
               incr
                 ? h('div', null,
