@@ -8,16 +8,29 @@
  *   · 复制待校对清单 / 下载 JSON / 写到 待审查/新译（后端生成完整副本，不覆盖旧文件）
  */
         function loadTabProofread(): void {
-          // 不自动跑对比；只刷新「待审查文件」列表
+          // 不自动跑对比；刷新「待审查文件」列表与可对比文件对
           void loadStageFiles()
+          void loadProofPairs()
         }
         function renderTabProofread(): any {
           let content: any = null
           const res = modDiffRes
           const draft = modDiffDraft || {}
-          const changed: any[] = res?.changed || []
+          const changedAll: any[] = res?.changed || []
           const added: any[] = res?.added || []
           const removed: any[] = res?.removed || []
+          // 后端给出的校对建议：key → 建议对象
+          const advItems: any[] = res?.advice?.items || []
+          const advByKey: Record<string, any> = Object.fromEntries(advItems.map((a: any) => [a.key, a]))
+          const advStats = res?.advice?.stats || null
+          const filter = proofFilter || 'all'
+          const changed: any[] = changedAll.filter((c: any) => {
+            if (filter === 'all') return true
+            const a = advByKey[c.key]
+            if (!a) return false
+            if (filter === 'reuse') return a.kind !== 'rewrite'
+            return a.confidence === filter
+          })
           const changedRows = changed.map((c: any, i: number) => {
             const id = c.key
             const d = draft[id] || {}
@@ -48,6 +61,45 @@
                 h('span', { style: S.meta }, '旧译文：'),
                 h('span', null, c.oldZh || '（空）'),
               ),
+              (() => {
+                const a = advByKey[id]
+                if (!a) return null
+                const kindLabel: Record<string, string> = {
+                  'case-punct': '仅大小写/标点变化', extend: '扩写（旧译可复用）', trim: '截短（旧译可参考）',
+                  minor: '少量改动（旧译可参照）', rewrite: '重写（旧译大概率不适用）',
+                }
+                const confLabel: Record<string, string> = { high: '高置信', medium: '中置信', low: '无精确依据' }
+                return h('div', { style: { display: 'flex', flexDirection: 'column', gap: '4px', padding: '6px 8px', borderRadius: '8px', background: 'color-mix(in srgb, ' + T.accent + ' 6%, transparent)', border: '1px solid color-mix(in srgb, ' + T.accent + ' 20%, transparent)' } },
+                  h('div', { style: S.bar },
+                    h('span', { style: a.confidence === 'high' ? S.pillAdd : (a.confidence === 'medium' ? S.pillMod : S.pillDel) }, confLabel[a.confidence] || a.confidence),
+                    h('span', { style: S.pill }, kindLabel[a.kind] || a.kind),
+                    h('span', { style: S.meta }, a.why || ''),
+                  ),
+                  a.sources && a.sources.length
+                    ? h('div', { style: S.bar },
+                        h('span', { style: S.meta }, '依据：'),
+                        ...a.sources.slice(0, 5).map((s: any, j: number) => h('span', { key: 's' + j, style: S.pill },
+                          `${({ vanilla: '原版', term: '术语', ours: '历史', ref: '参考', similar: '相似' } as any)[s.kind] || s.kind}「${s.zh}」` + (s.count ? `×${s.count}` : '') + (s.kind === 'similar' ? `（${s.detail || ''}）` : ''))),
+                      )
+                    : null,
+                  a.suggested
+                    ? h('div', { style: S.bar },
+                        h('span', { style: S.meta }, '建议译文：'),
+                        h('strong', null, a.suggested),
+                        a.kind === 'extend' && a.addedEn
+                          ? h('span', { style: S.meta }, `（旧译可复用，新增「${a.addedEn}」需补译）`)
+                          : null,
+                        h('button', {
+                          className: 'hd-btn', style: S.btnOn, type: 'button',
+                          onClick: () => {
+                            setModDiffDraft({ ...modDiffDraft, [id]: { ...d, newZh: a.suggested } })
+                            pushToast('已采用建议译文，可继续修改')
+                          },
+                        }, '采用建议'),
+                      )
+                    : h('div', { style: S.meta }, '无精确依据：可点「查三源」看相关词，或按规范人工翻译。'),
+                )
+              })(),
               h('div', { style: S.bar },
                 h('input', {
                   className: 'hd-field', style: S.input,
@@ -124,7 +176,7 @@
                   ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: '6px' } },
                       h('div', { style: S.card },
                         h('div', { style: S.bar },
-                          h('span', { style: S.pillMod }, `英文变了 ${changed.length}`),
+                          h('span', { style: S.pillMod }, `英文变了 ${changedAll.length}`),
                           h('span', { style: S.pillAdd }, `新增 ${added.length}`),
                           h('span', { style: S.pillDel }, `删除 ${removed.length}`),
                           h('span', { style: S.meta }, `未变 ${res.unchanged ?? 0}`),
@@ -132,25 +184,47 @@
                         h('div', { style: S.bar },
                           h('button', {
                             className: 'hd-btn', style: S.btn, type: 'button',
-                            onClick: () => setModDiffPick(Object.fromEntries(changed.map((c: any) => [c.key, 'todo']))),
+                            onClick: () => setModDiffPick(Object.fromEntries(changedAll.map((c: any) => [c.key, 'todo']))),
                           }, '全部标「待重译」'),
                           h('button', {
                             className: 'hd-btn', style: S.btn, type: 'button',
-                            onClick: () => setModDiffPick(Object.fromEntries(changed.map((c: any) => [c.key, 'keep']))),
+                            onClick: () => setModDiffPick(Object.fromEntries(changedAll.map((c: any) => [c.key, 'keep']))),
                           }, '全部标「保留旧译」'),
                           h('button', {
                             className: 'hd-btn', style: S.btn, type: 'button',
-                            onClick: () => copyChecklist(changed, added, removed, draft, modDiffPick),
+                            onClick: () => copyChecklist(changedAll, added, removed, draft, modDiffPick),
                           }, '复制待校对清单'),
                           h('button', {
                             className: 'hd-btn', style: S.btn, type: 'button',
                             onClick: () => setModDiffDraft({}),
                           }, '清空改动'),
+                          h('button', {
+                            className: 'hd-btn', style: S.btnOn, type: 'button',
+                            onClick: () => {
+                              const next: Record<string, { newZh?: string }> = { ...modDiffDraft }
+                              let n = 0
+                              for (const a of advItems) {
+                                if (a.confidence === 'high' && a.suggested) { next[a.key] = { ...(next[a.key] || {}), newZh: a.suggested }; n++ }
+                              }
+                              setModDiffDraft(next)
+                              pushToast(n ? `已采用 ${n} 条高置信建议（可继续修改）` : '没有高置信建议可自动采用')
+                            },
+                          }, '采用全部高置信建议'),
                         ),
+                        advStats
+                          ? h('div', { style: S.bar },
+                              h('span', { style: S.meta }, `建议：${advStats.total} 条　高置信 ${advStats.high}　中置信 ${advStats.medium}　无依据 ${advStats.low}　可复用旧译 ${advStats.reuse}`),
+                              ...(['all', 'high', 'medium', 'low', 'reuse'] as string[]).map((f) => h('button', {
+                                key: f, className: 'hd-btn', type: 'button',
+                                style: filter === f ? S.btnOn : S.btn,
+                                onClick: () => setProofFilter(f),
+                              }, ({ all: `全部 ${advStats.total}`, high: `高置信 ${advStats.high}`, medium: `中置信 ${advStats.medium}`, low: `无依据 ${advStats.low}`, reuse: `可复用旧译 ${advStats.reuse}` } as any)[f])),
+                            )
+                          : null,
                       ),
                       changed.length
                         ? h('div', null,
-                            h('strong', null, `英文变了（${changed.length}）—— 旧译可能不再适用`),
+                            h('strong', null, `英文变了（${changedAll.length}${changed.length !== changedAll.length ? '，显示 ' + changed.length : ''}）—— 旧译可能不再适用`),
                             ...changedRows)
                         : h('div', { style: S.empty }, '没有「英文变了」的 key。'),
                       added.length
@@ -192,6 +266,33 @@
                     )
                   : h('div', { style: S.err }, String(res.error || '对比失败')))
               : h('div', { style: S.empty }, '填旧版本（参考）与新版本（待校对），点「对比」。'),
+
+            proofPairs.length
+              ? h('div', { style: { ...S.card, marginTop: '12px' } },
+                  h('div', { style: S.bar },
+                    h('strong', null, '可对比的文件对（自动发现）'),
+                    h('span', { style: S.meta }, '同名文件同时出现在旧版本与新版本目录'),
+                    h('button', {
+                      className: 'hd-btn', style: S.btn, type: 'button',
+                      onClick: () => void loadProofPairs(),
+                    }, '刷新'),
+                  ),
+                  proofPairs.slice(0, 12).map((p: any) => h('div', { key: p.old + '|' + p.new, style: S.row },
+                    h('div', { style: S.bar },
+                      h('span', { style: S.pill }, p.status),
+                      h('strong', null, p.name),
+                      h('span', { style: S.meta }, p.old + ' → ' + p.new),
+                      h('button', {
+                        className: 'hd-btn', style: S.btnOn, type: 'button',
+                        onClick: () => {
+                          setModDiffOld(p.old); setModDiffNew(p.new); setModDiffRes(null)
+                          pushToast('已填入旧/新版本，点「对比」开始校对')
+                        },
+                      }, '填入'),
+                    ),
+                  )),
+                )
+              : null,
 
             h('div', { style: { ...S.card, marginTop: '12px' } },
               h('div', { style: S.bar },

@@ -8,6 +8,7 @@ import { scanAll as modscanAll, scanFile as modscanFile, sourceDir as modscanSou
 import { diffVersions as modDiffVersions } from '../moddiff.ts'
 import { coverage as modProfileCoverage, draftProfile as modProfileDraft } from '../modprofile.ts'
 import { runCheck } from '../automode.ts'
+import { advise as proofreadAdvise } from '../proofread.ts'
 import type { Runtime } from '../index.ts'
 import type { RouteSpec } from '../route.ts'
 export function routes_mod(rt: () => Runtime, q: (req: { query?: Record<string, string> }, k: string) => string): RouteSpec[] {
@@ -65,7 +66,10 @@ export function routes_mod(rt: () => Runtime, q: (req: { query?: Record<string, 
           return path.join(modscanSourceDir(r.paths), f)
         }
         try {
-          return { ok: true, ...modDiffVersions(full(a), full(b)) }
+          const d = modDiffVersions(full(a), full(b))
+          let advice: unknown = null
+          try { advice = proofreadAdvise(r.paths, d.changed) } catch (e) { advice = { error: (e as Error).message } }
+          return { ok: true, ...d, advice }
         } catch (e) {
           return { ok: false, error: (e as Error).message, code: 'MODDIFF_FAILED' }
         }
@@ -266,6 +270,42 @@ export function routes_mod(rt: () => Runtime, q: (req: { query?: Record<string, 
         } catch (e) {
           return { ok: false, error: (e as Error).message, code: 'MODDIFF_WRITE_FAILED' }
         }
+      },
+    },
+
+    {
+      method: 'GET',
+      path: '/handian/api/moddiff/pairs',
+      /**
+       * 自动发现可对比的「同名文件对」：旧版本（已上传/待上传/待审查） vs 新版本（待处理/新译|回流）。
+       * 帮校对者省去手输路径；返回 { pairs: [{ name, old, new }] }。
+       */
+      handler: () => {
+        const r = rt()
+        const root = projectRoot(r.paths)
+        const list = (rel: string): string[] => {
+          try {
+            const dir = path.join(root, rel)
+            if (!fs.existsSync(dir)) return []
+            return fs.readdirSync(dir).filter((n) => n.endsWith('.json'))
+          } catch { return [] }
+        }
+        const oldLanes = ['已上传', '待上传', '待审查/新译', '待审查/回流']
+        const newLanes = ['待处理/新译', '待处理/回流']
+        const pairs: Array<{ name: string; old: string; new: string; status: string }> = []
+        const seen = new Set<string>()
+        for (const nl of newLanes) {
+          for (const name of list(nl)) {
+            for (const ol of oldLanes) {
+              if (!list(ol).includes(name)) continue
+              const key = ol + '|' + nl + '|' + name
+              if (seen.has(key)) continue
+              seen.add(key)
+              pairs.push({ name, old: ol + '/' + name, new: nl + '/' + name, status: ol })
+            }
+          }
+        }
+        return { ok: true, pairs }
       },
     },
 

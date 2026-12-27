@@ -44,8 +44,12 @@
         const [modDiffDraft, setModDiffDraft] = useState<Record<string, { newZh?: string }>>({})
         /** 行内三源对照：{ id, res } */
         const [modDiffLook, setModDiffLook] = useState<any>(null)
+        /** 校对建议筛选：all / high / medium / low；只看某类变更。 */
+        const [proofFilter, setProofFilter] = useState('all')
         /** 待审查（新译/回流）文件列表：校对通过 → 待上传 */
         const [stageFiles, setStageFiles] = useState<Array<{ lane: string; name: string; size: number; at: string }>>([])
+        /** 可对比的同名文件对（旧版本 vs 新版本），自动发现。 */
+        const [proofPairs, setProofPairs] = useState<Array<{ name: string; old: string; new: string; status: string }>>([])
         /** 诊断页 */
         const [diag, setDiag] = useState<any>(null)
         const [buildInfo, setBuildInfo] = useState<any>(null)
@@ -654,6 +658,12 @@
           else if (d.already) pushToast('待上传已有相同文件（已去重）')
           else pushToast('已写出：' + String(d.output || '') + '（' + String(d.applied || 0) + ' 条改动）')
         }), [guard, modDiffOld, modDiffNew])
+
+        /** 自动发现可对比的同名文件对。 */
+        const loadProofPairs = useCallback(() => guard(async () => {
+          const d = await api('/handian/api/moddiff/pairs')
+          setProofPairs(d.pairs || [])
+        }), [guard])
 
         /** 待审查文件列表（新译 + 回流）。 */
         const loadStageFiles = useCallback(() => guard(async () => {
