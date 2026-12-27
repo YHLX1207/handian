@@ -1,10 +1,26 @@
 # 汉典（Handian）
 
-Project Zomboid B42 模组汉化的**知识库 + 半自动流水线**，以 DSH 宿主插件形式运行。
+[![CI](https://github.com/YHLX1207/handian/actions/workflows/ci.yml/badge.svg)](https://github.com/YHLX1207/handian/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/YHLX1207/handian?label=release)](https://github.com/YHLX1207/handian/releases)
+[![License](https://img.shields.io/github/license/YHLX1207/handian)](LICENSE)
+![Node](https://img.shields.io/badge/node-%E2%89%A522-339933)
+
+Project Zomboid B42 模组汉化的**知识库 + 确定性门禁 + 审核流**，以 DSH 宿主插件形式运行。
 
 它把「查原版实证 → 立术语 → 翻译 → 自检 → 审核」这套流程固化下来。
 汉典本身**不内置任何 LLM / API Key / 模型调用**：翻译与语义判断由当前会话的 agent 负责，
 汉典只提供知识、上下文、确定性检查（`check.py` 门禁、占位符/数字/标签不变量）与审核边界。
+
+## 项目状态
+
+| 项 | 当前 |
+|---|---|
+| 版本 | **2.1.1** |
+| 测试 | **569 / 569**（`node --test "tests/**/*.test.mjs"`） |
+| 自检 / 静态检查 / 对照 | 39 / 39 · 0 error · 18 / 18 |
+| CI | Node **22 & 24** 双矩阵，`build → lint → selfcheck → tests → parity` |
+| 规模 | 25 个 agent 工具 · 41 条 HTTP 路由 · 10 个面板标签页 |
+| 运行时依赖 | **零第三方依赖**（Node 内置 `stripTypeScriptTypes` + `node:sqlite`） |
 
 ## 按需唤醒：`/hd <路径…>`
 
@@ -76,6 +92,7 @@ agent 按列表**一次处理一个文件**：每个都走 `hd_prep` → 翻译/
 | 门禁 | `check.py` 不过就整批不写 |
 | 基线 | `old` 必须与磁盘逐字相同，不符就转人工 |
 | 依据 | 没有可复核依据的补丁直接拒收 |
+| 知识写入 | 一律走审核候选（`hd_propose` → `hd_review`），批准才落盘；冲突必须人合并 |
 
 ## 工作协议（唤醒后注入）
 
@@ -89,10 +106,35 @@ agent 按列表**一次处理一个文件**：每个都走 `hd_prep` → 翻译/
 
 协议是静态文本（不含篇数、路径等易变内容），按会话钉住，不击穿提示缓存。
 
+## 模块结构
+
+```
+src/host/            宿主侧：知识库、体检、审核、上下文包、档案、自动流水线
+  tools/             25 个 agent 工具，按领域拆（ui / kb / mod / ops）
+  routes/            41 条 HTTP 路由，按领域拆（panel / review / kb / mod）
+src/client/          内嵌面板（单入口 bundle）
+  client.ts          入口：window.__ModuleLoader__.load
+  parts/             构建期内联的片段
+    01_core … 07_icon  类型 / 样式 / 取数 / Markdown / diff / toast / 图标
+    08_panel           面板骨架：状态、动作、页头、输出
+    tab_*              10 个标签页渲染（知识 / 审核 / 体检 / 对照 / 回流 /
+                       版本 / 变更 / 设置 / 导入导出 / 统计）
+tests/               按被测模块命名的测试 + _helpers.mjs 共享夹具
+scripts/             build.mjs · lint.mjs · selfcheck.mjs · reload.mjs
+docs/                ARCHITECTURE.md · DESIGN_DECISIONS.md · PORTFOLIO.md
+lib/                 构建产物（gitignore，由 scripts/build.mjs 生成）
+```
+
+客户端源码拆成 `parts/*.ts`，由 `scripts/build.mjs` 按 `@@PART` 标记**内联成单文件**
+`lib/client/client.js`——`__ModuleLoader__` 只加载一个入口，这是平台约束，不是没拆干净。
+
 ## 知识库结构
 
 目录职责、不可移动清单与硬编码引用表见 `00_索引/知识库结构说明.md`。
 整理时按该文件执行，**不要**随意移动 `10_规范` / `30_语料` 下的 `.md`。
+
+`40_模组档案/` 顶层档案统一命名 `<可读slug>-<workshopId>.md`（标题行仍含 workshop id）；
+`90_工具/` 根目录是 CLI（`build.py` / `check.py` / `query.py` …），私有模块在 `90_工具/lib/`。
 
 ## 配置
 
@@ -107,7 +149,7 @@ agent 按列表**一次处理一个文件**：每个都走 `hd_prep` → 翻译/
 设置方式：`hd_settings` 工具、面板「设置」页，或 `POST /handian/api/settings`。
 当前设置只剩审核 / 注入 / 体检 / 导入导出等确定性项；**没有任何模型或密钥配置**。
 
-## 安装
+## 安装与升级
 
 仓库只提交 `src/`（`lib/` 是构建产物，不入库）。clone 后先构建再安装：
 
@@ -118,7 +160,11 @@ dsh plugin --profile desktop add file:<本包目录或 .tgz>
 
 安装或升级后可用 `node scripts/reload.mjs` 重载；只有组件新增/删除才需要重启 DSH。
 
-## 开发
+如自行打包分发：先构建，再 `pnpm pack` 生成 `handian-<版本>.tgz`，然后
+`dsh plugin --profile desktop add file:<绝对路径>\handian-<版本>.tgz`。
+打包前必须先 `node scripts/build.mjs`（`build-info.js` 带构建时刻）。
+
+## 开发与 CI
 
 ```powershell
 node scripts/build.mjs               # 构建 src/ → lib/
@@ -126,21 +172,20 @@ node scripts/lint.mjs                # 零依赖静态检查
 node --test "tests/**/*.test.mjs"    # 569 项测试
 node scripts/selfcheck.mjs           # 39 项插件清单审计
 node tests/parity.mjs                # 18 项对照基线
+node tests/parity.mjs --save         # 数据确认变了才刷新基线
 pnpm typecheck                       # 可选：tsc --noEmit（需先 pnpm install）
 ```
 
-### 目录结构
+CI：`.github/workflows/ci.yml`，Node 22 / 24 矩阵，步骤为
+`build → lint → selfcheck → tests → parity`。
+无知识库数据的机器（CI/新装）上，依赖本机数据的少数用例会自动跳过。
 
-```
-src/host/      宿主侧：知识库、体检、审核、上下文包、档案、自动流水线
-src/host/tools/    25 个 agent 工具（按领域）
-src/host/routes/   41 条 HTTP 路由（按领域）
-src/client/    内嵌面板（client.ts 入口 + parts/：01_core…08_panel，tab_* 为各标签页渲染）
-tests/         单元 / 集成 / 回归测试（按模块命名）
-scripts/       构建、静态检查、自检、重载
-docs/          架构、设计决策（ADR）、作品集说明
-lib/           构建产物（gitignore，由 scripts/build.mjs 生成）
-```
+## 文档
+
+- [架构](docs/ARCHITECTURE.md)
+- [设计决策（ADR）](docs/DESIGN_DECISIONS.md)
+- [作品集说明](docs/PORTFOLIO.md)
+- [更新日志](CHANGELOG.md)
 
 ## 许可
 
