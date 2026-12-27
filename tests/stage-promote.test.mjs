@@ -26,7 +26,7 @@ function fixture(errors = 0) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hd-sp-'))
   const kb = path.join(root, '知识库')
   for (const d of ['10_规范', '20_术语库', '30_语料', '40_模组档案', '50_知识', '90_工具']) fs.mkdirSync(path.join(kb, d), { recursive: true })
-  for (const d of ['待审查/新译', '待审查/回流', '待上传']) fs.mkdirSync(path.join(root, d), { recursive: true })
+  for (const d of ['待处理/新译', '待处理/回流', '待审查/新译', '待审查/回流', '待上传', '已上传']) fs.mkdirSync(path.join(root, d), { recursive: true })
   makeCheck(kb, errors)
   const paths = resolvePaths({ kbRoot: kb, projectRoot: root })
   const db = openDb(paths.dbPath)
@@ -43,8 +43,10 @@ test('stage/list：只列允许阶段，返回 JSON 文件', () => {
     const out = get.handler({ query: { stage: '待审查/新译' } })
     assert.equal(out.ok, true)
     assert.deepEqual(out.files.map((f) => f.name), ['a.json'])
-    const bad = get.handler({ query: { stage: '已上传' } })
-    assert.equal(bad.ok, false, '已上传 不允许作为 stage')
+    const up = get.handler({ query: { stage: '已上传' } })
+    assert.equal(up.ok, true, '已上传 允许只读列出')
+    const bad = get.handler({ query: { stage: '../../etc' } })
+    assert.equal(bad.ok, false, '不允许越界阶段')
   } finally { c.cleanup() }
 })
 
@@ -88,5 +90,22 @@ test('stage/promote：目标同名不同内容 → 拒绝覆盖', () => {
     assert.equal(out.ok, false)
     assert.equal(out.code, 'TARGET_EXISTS')
     assert.equal(fs.readFileSync(path.join(c.root, '待上传', 'm.json'), 'utf8'), '{"a":2}', '目标不能被覆盖')
+  } finally { c.cleanup() }
+})
+
+test('moddiff/pairs：自动发现同名旧/新文件对', () => {
+  const c = fixture()
+  try {
+    for (const d of ['待处理/新译', '待审查/新译']) fs.mkdirSync(path.join(c.root, d), { recursive: true })
+    fs.writeFileSync(path.join(c.root, '已上传', 'a.json'), '{"a":1}', 'utf8')
+    fs.writeFileSync(path.join(c.root, '待处理', '新译', 'a.json'), '{"a":2}', 'utf8')
+    fs.writeFileSync(path.join(c.root, '待处理', '新译', 'b.json'), '{"b":1}', 'utf8')
+    const routes = buildRoutes(() => ({ db: c.db, paths: c.paths, config: {} }), undefined)
+    const get = routes.find((r) => r.path === '/handian/api/moddiff/pairs' && r.method === 'GET')
+    const out = get.handler({ query: {} })
+    assert.equal(out.ok, true)
+    assert.deepEqual(out.pairs.map((p) => p.name), ['a.json'])
+    assert.equal(out.pairs[0].old, '已上传/a.json')
+    assert.equal(out.pairs[0].new, '待处理/新译/a.json')
   } finally { c.cleanup() }
 })

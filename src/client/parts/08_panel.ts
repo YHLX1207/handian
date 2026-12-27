@@ -50,6 +50,8 @@
         const [stageFiles, setStageFiles] = useState<Array<{ lane: string; name: string; size: number; at: string }>>([])
         /** 可对比的同名文件对（旧版本 vs 新版本），自动发现。 */
         const [proofPairs, setProofPairs] = useState<Array<{ name: string; old: string; new: string; status: string }>>([])
+        /** 各阶段现有 JSON 文件：{ lane, names }，用于自动抓取与下拉选择。 */
+        const [proofFiles, setProofFiles] = useState<Array<{ lane: string; names: string[] }>>([])
         /** 诊断页 */
         const [diag, setDiag] = useState<any>(null)
         const [buildInfo, setBuildInfo] = useState<any>(null)
@@ -659,10 +661,33 @@
           else pushToast('已写出：' + String(d.output || '') + '（' + String(d.applied || 0) + ' 条改动）')
         }), [guard, modDiffOld, modDiffNew])
 
-        /** 自动发现可对比的同名文件对。 */
+        /** 自动发现可对比的同名文件对 + 各阶段现有文件（供下拉与自动填入）。 */
         const loadProofPairs = useCallback(() => guard(async () => {
           const d = await api('/handian/api/moddiff/pairs')
           setProofPairs(d.pairs || [])
+          const lanes = ['待处理/新译', '待处理/回流', '待审查/新译', '待审查/回流', '待上传', '已上传']
+          const results = await Promise.all(lanes.map((lane) => api('/handian/api/stage/list', { stage: lane })))
+          const files = lanes.map((lane, i) => ({
+            lane,
+            names: (results[i]?.files || []).map((f: any) => f.name),
+          }))
+          setProofFiles(files)
+          // 自动填入：新版本取待处理/新译的第一个；旧版本优先同名（待审查 > 待上传 > 已上传）
+          setModDiffNew((cur) => cur || (files[0]?.names[0] ? '待处理/新译/' + files[0].names[0] : ''))
+          setTimeout(() => {
+            setModDiffOld((cur) => {
+              if (cur) return cur
+              const newName = (files[0]?.names || [])[0]
+              if (!newName) return ''
+              for (const lane of ['待审查/新译', '待审查/回流', '待上传', '已上传']) {
+                const f = files.find((x) => x.lane === lane)
+                if (f?.names.includes(newName)) return lane + '/' + newName
+              }
+              return files.find((x) => x.lane === '已上传')?.names[0]
+                ? '已上传/' + files.find((x) => x.lane === '已上传')!.names[0]
+                : ''
+            })
+          }, 0)
         }), [guard])
 
         /** 待审查文件列表（新译 + 回流）。 */

@@ -319,7 +319,7 @@ export function routes_mod(rt: () => Runtime, q: (req: { query?: Record<string, 
       handler: (req) => {
         const r = rt()
         const root = projectRoot(r.paths)
-        const allowed = ['待审查/新译', '待审查/回流', '待上传']
+        const allowed = ['待处理/新译', '待处理/回流', '待审查/新译', '待审查/回流', '待上传', '已上传']
         const stage = String(q(req, 'stage') || '待审查/新译')
         if (!allowed.includes(stage)) return { ok: false, error: '不允许的阶段：' + stage }
         const dir = path.join(root, stage)

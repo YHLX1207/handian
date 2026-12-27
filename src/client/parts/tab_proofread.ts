@@ -149,7 +149,45 @@
             h('div', { key: 'r' + i, style: S.meta },
               `删除 [${r.domain || '?'}/${r.key}] ${String(r.en || '').slice(0, 60)}（旧译 ${String(r.zh || '').slice(0, 30)}）`))
 
+          const oldLanes = ['已上传', '待上传', '待审查/新译', '待审查/回流']
+          const newLanes = ['待处理/新译', '待处理/回流']
+          const oldOptions = proofFiles.filter((f) => oldLanes.includes(f.lane))
+            .flatMap((f) => f.names.map((n) => ({ lane: f.lane, name: n })))
+          const newOptions = proofFiles.filter((f) => newLanes.includes(f.lane))
+            .flatMap((f) => f.names.map((n) => ({ lane: f.lane, name: n })))
           content = h('div', { key: 'md', style: { display: 'flex', flexDirection: 'column', gap: '6px' } },
+            h('div', { style: S.card },
+              h('div', { style: S.bar },
+                h('strong', null, '现有文件（自动抓取）'),
+                h('button', { className: 'hd-btn', style: S.btn, type: 'button', onClick: () => void loadProofPairs() }, '刷新'),
+                h('span', { style: S.meta },
+                  proofFiles.length
+                    ? proofFiles.map((f) => `${f.lane} ${f.names.length}`).join('　')
+                    : '正在读取各阶段目录…'),
+              ),
+              h('div', { style: S.bar },
+                h('span', { style: S.meta }, '旧版本'),
+                h('select', {
+                  className: 'hd-field', style: { ...S.input, flex: '1 1 320px' },
+                  'aria-label': '旧版本文件', value: modDiffOld,
+                  onChange: (e: any) => setModDiffOld(e.target.value),
+                },
+                  h('option', { value: '' }, '（选择旧版本）'),
+                  ...oldOptions.map((o) => h('option', { key: o.lane + '/' + o.name, value: o.lane + '/' + o.name }, o.lane + ' / ' + o.name)),
+                ),
+                h('span', { style: S.meta }, '新版本'),
+                h('select', {
+                  className: 'hd-field', style: { ...S.input, flex: '1 1 320px' },
+                  'aria-label': '新版本文件', value: modDiffNew,
+                  onChange: (e: any) => setModDiffNew(e.target.value),
+                },
+                  h('option', { value: '' }, '（选择新版本）'),
+                  ...newOptions.map((o) => h('option', { key: o.lane + '/' + o.name, value: o.lane + '/' + o.name }, o.lane + ' / ' + o.name)),
+                ),
+                h('button', { className: 'hd-btn', style: S.btnOn, type: 'button', onClick: () => void runModDiff() }, '对比'),
+              ),
+              h('div', { style: S.meta }, '进入校对页会自动读取各阶段文件，并优先填入「待处理/新译」里最新的文件；旧版本自动找同名文件。'),
+            ),
             h('div', { style: S.card },
               h('div', { style: S.meta },
                 '人工校对辅助：先算清「哪些 key 的英文变了 / 新增 / 删除」（纯事实），再逐条判断旧译是否仍适用。' +
