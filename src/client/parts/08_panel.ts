@@ -13,6 +13,10 @@
         const [kbGroups, setKbGroups] = useState<any[]>([])
         /** 当前选中的分类（'all' = 全部）。分类是一排胶囊，点一下切换。 */
         const [kbKindFilter, setKbKindFilter] = useState('all')
+        /** 知识列表排序：updated（最近更新）/ title（标题）。 */
+        const [kbSort, setKbSort] = useState('updated')
+        /** 只显示未批准（草稿等）的条目。 */
+        const [kbDraftOnly, setKbDraftOnly] = useState(false)
         const [doc, setDoc] = useState<DocView | null>(null)
 
         // 审核
@@ -26,6 +30,19 @@
         /** 设置页：搜索词 + 分组折叠。 */
         const [settingsQuery, setSettingsQuery] = useState('')
         const [settingsCollapsed, setSettingsCollapsed] = useState<string[]>([])
+        /** 自动流水线页 */
+        const [autoFile, setAutoFile] = useState('')
+        const [autoResult, setAutoResult] = useState<any>(null)
+        /** 模组页：子页签 / 档案覆盖 / 升级对比 */
+        const [modTab, setModTab] = useState('profile')
+        const [modProfile, setModProfile] = useState<any>(null)
+        const [modDiffOld, setModDiffOld] = useState('')
+        const [modDiffNew, setModDiffNew] = useState('')
+        const [modDiffRes, setModDiffRes] = useState<any>(null)
+        /** 诊断页 */
+        const [diag, setDiag] = useState<any>(null)
+        const [buildInfo, setBuildInfo] = useState<any>(null)
+        const [clientReport, setClientReport] = useState<any>(null)
         const [diffId, setDiffId] = useState('')
         const [diffData, setDiffData] = useState<any>(null)
         const [diffMode, setDiffMode] = useState<'split' | 'unified'>('split')
@@ -542,6 +559,22 @@
           if (!dryRun) await loadReview('pending')
         }), [guard])
 
+        /** 自动流水线：预演（dryRun=true，默认）或真跑（写入 待审查）。 */
+        const runAutoMode = useCallback((dryRun: boolean) => guard(async () => {
+          if (!autoFile.trim()) throw new Error('先填要跑的文件')
+          const d = await post('/handian/api/auto', { file: autoFile.trim(), dryRun })
+          setAutoResult(d)
+          if (!d.ok) pushToast('流水线未通过：' + String(d.error || ''), 'error')
+          else pushToast(dryRun ? '预演完成（未写盘）' : ('已写入 ' + String(d.output || '')))
+        }), [guard, autoFile])
+
+        /** 模组升级对比（纯事实）。 */
+        const runModDiff = useCallback(() => guard(async () => {
+          if (!modDiffOld.trim() || !modDiffNew.trim()) throw new Error('旧 / 新两个文件都要填')
+          const d = await api('/handian/api/moddiff', { old: modDiffOld.trim(), new: modDiffNew.trim() })
+          setModDiffRes(d)
+        }), [guard, modDiffOld, modDiffNew])
+
         /** 清空增量指纹：下次体检把所有问题当新的报一遍。 */
         const resetIncr = useCallback(() => guard(async () => {
           const d = await post('/handian/api/incremental', { reset: true })
@@ -665,6 +698,9 @@
           { ...TAB_META.versions, load: loadTabVersions, render: renderTabVersions },
           { ...TAB_META.settings, load: loadTabSettings, render: renderTabSettings },
           { ...TAB_META.transfer, render: renderTabTransfer },
+          { ...TAB_META.auto, render: renderTabAuto },
+          { ...TAB_META.mod, load: loadTabMod, render: renderTabMod },
+          { ...TAB_META.diag, load: loadTabDiag, render: renderTabDiag },
         ]
         const tabs = open
           ? h(TabBar, {
@@ -724,6 +760,9 @@
         // ⑨ 统计（并入概览）
         // @@PART:tab_stats
         // @@PART:tab_overview
+        // @@PART:tab_auto
+        // @@PART:tab_mod
+        // @@PART:tab_diag
 
         function renderFallback(): any {
           /**

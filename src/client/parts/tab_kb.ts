@@ -95,9 +95,15 @@
             const active = kbKindFilter || 'all'
             const totalAll = groups.reduce((s: number, g: any) => s + Number(g.count || 0), 0)
             const nonEmpty = groups.filter((g: any) => Number(g.count) > 0)
-            const shown: any[] = active === 'all'
+            let shown: any[] = active === 'all'
               ? nonEmpty.flatMap((g: any) => g.documents.map((d: any) => ({ ...d, _label: g.label })))
               : (groups.find((g: any) => g.kind === active)?.documents ?? [])
+            if (kbDraftOnly) shown = shown.filter((d: any) => d.status !== 'approved')
+            // 排序：最近更新在前 / 按标题
+            shown = [...shown].sort((a: any, b: any) => {
+              if (kbSort === 'title') return String(a.title || '').localeCompare(String(b.title || ''), 'zh')
+              return String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''))
+            })
 
             /** 一排分类胶囊：全部 + 每个非空分类（空分类不占位，避免一排 0）。 */
             const tabs = h('div', { className: 'hd-tabbar', style: { ...S.tabBar, marginTop: '0', paddingBottom: '0', borderBottom: 'none' } },
@@ -216,16 +222,40 @@
                             x.snippet ? h('span', { style: S.meta }, x.snippet) : null,
                           ),
                         ))
-                      : h('div', { style: S.empty }, '没有命中。换个更短的词试试。'),
+                      : h('div', { style: S.empty }, '没有命中。换个更短的词试试（多词按 AND；也可用 hd_ask 工具）。'),
                   )
                 : h('div', { key: 'browse', style: { display: 'flex', flexDirection: 'column', gap: '6px' } },
                     tabs,
+                    h('div', { style: S.bar },
+                      h('span', { style: S.meta }, '排序'),
+                      h('button', {
+                        className: 'hd-btn', type: 'button',
+                        style: kbSort === 'updated' ? S.btnOn : S.btn,
+                        onClick: () => setKbSort('updated'),
+                      }, '最近更新'),
+                      h('button', {
+                        className: 'hd-btn', type: 'button',
+                        style: kbSort === 'title' ? S.btnOn : S.btn,
+                        onClick: () => setKbSort('title'),
+                      }, '标题'),
+                      h('label', { style: { ...S.check, marginLeft: '8px' } },
+                        h('input', {
+                          type: 'checkbox', checked: kbDraftOnly,
+                          'aria-label': '只看未批准（草稿）',
+                          onChange: (e: any) => setKbDraftOnly(e.target.checked),
+                        }),
+                        h('span', { style: S.meta }, '只看草稿'),
+                      ),
+                    ),
                     h('div', { className: 'hd-scroll', style: S.docGrid },
                       shown.length
                         ? shown.map((d: any) => clickRow(
                             d.slug, S.docCard, '打开：' + String(d.title ?? d.slug),
                             () => void openDoc(d.slug), 'hd-doc-card',
                             h('div', { style: S.docTitle }, d.title),
+                            (d.snippet || d.summary)
+                              ? h('div', { style: S.meta }, String(d.snippet || d.summary).slice(0, 90))
+                              : null,
                             h('div', { style: S.bar },
                               h('span', { style: S.pill },
                                 active === 'all' ? String(d._label) : (KIND_LABEL[d.kind] || d.kind)),
