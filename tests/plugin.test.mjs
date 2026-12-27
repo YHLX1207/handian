@@ -162,7 +162,11 @@ test('构建产物：src 与 lib 一一对应，且无类型残留', () => {
   const walk = (dir, out = []) => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       const p = path.join(dir, e.name)
-      if (e.isDirectory()) walk(p, out)
+      if (e.isDirectory()) {
+        // client/parts：客户端片段由 build.mjs 内联进 client.js，不单独产出文件
+        if (e.name === 'parts' && path.basename(dir) === 'client') continue
+        walk(p, out)
+      }
       else if (e.name.endsWith('.ts') && !e.name.endsWith('.d.ts')) out.push(p)
     }
     return out

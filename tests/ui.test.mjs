@@ -14,10 +14,11 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { clientSource } from './_helpers.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.dirname(HERE)
-const SRC = fs.readFileSync(path.join(ROOT, 'src', 'client', 'client.ts'), 'utf8')
+const SRC = clientSource()
 
 // ── ④ 长列表分页 ───────────────────────────────────────────────────
 

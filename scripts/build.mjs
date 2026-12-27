@@ -36,10 +36,24 @@ function collect(dir, out = []) {
   if (!fs.existsSync(dir)) return out
   for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, ent.name)
-    if (ent.isDirectory()) collect(p, out)
-    else if (ent.name.endsWith('.ts') && !ent.name.endsWith('.d.ts')) out.push(p)
+    if (ent.isDirectory()) {
+      // 客户端片段由 client.ts 的 @@PART 标记内联，不单独产出 js
+      if (path.basename(p) === 'parts' && path.basename(dir) === 'client') continue
+      collect(p, out)
+    } else if (ent.name.endsWith('.ts') && !ent.name.endsWith('.d.ts')) out.push(p)
   }
   return out
+}
+
+/** 把 `// @@PART:<name>` 替换为 `src/client/parts/<name>.ts` 的内容（客户端单入口 bundle 用）。 */
+function inlineClientParts(src, file) {
+  if (path.basename(file) !== 'client.ts' || !src.includes('@@PART:')) return src
+  const partsDir = path.join(path.dirname(file), 'parts')
+  return src.replace(/^\/\/ @@PART:(\w+)$/gm, (_m, name) => {
+    const f = path.join(partsDir, name + '.ts')
+    if (!fs.existsSync(f)) throw new Error(`找不到客户端片段 ${name}.ts`)
+    return fs.readFileSync(f, 'utf8').replace(/\n$/, '')
+  })
 }
 
 /**
@@ -78,7 +92,13 @@ function main() {
   const errors = []
   for (const file of files) {
     const rel = path.relative(SRC, file)
-    const src = fs.readFileSync(file, 'utf8')
+    let src = fs.readFileSync(file, 'utf8')
+    try {
+      src = inlineClientParts(src, file)
+    } catch (e) {
+      errors.push(`${rel}: ${String(e.message).split('\n')[0]}`)
+      continue
+    }
     let js
     try {
       js = module.stripTypeScriptTypes(src, { mode: 'strip' })

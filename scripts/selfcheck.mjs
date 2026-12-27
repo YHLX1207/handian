@@ -108,7 +108,8 @@ function walkTs(dir, out = []) {
   }
   return out
 }
-const srcs = walkTs(path.join(ROOT, 'src'))
+// client/parts 是内联片段（进 lib/client/client.js），不单独产出 js
+const srcs = walkTs(path.join(ROOT, 'src')).filter((s) => !/[\\/]client[\\/]parts[\\/]/.test(s))
 const missing = srcs.filter((s) => {
   const rel = path.relative(path.join(ROOT, 'src'), s).replace(/\.ts$/, '.js')
   return !fs.existsSync(path.join(ROOT, 'lib', rel))

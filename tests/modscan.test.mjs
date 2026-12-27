@@ -9,6 +9,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { clientSource } from './_helpers.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.dirname(HERE)
@@ -368,7 +369,7 @@ test('rules：坏 rules.json 不抛（返回空表）', () => {
 
 test('B11 面板界面域：读 totals.* 与 byFile[].domains，不再读顶层 translated/untranslated', () => {
   // 去掉注释：修法说明里原样引用了旧字段名，全文正则会假阳性
-  const client = fs.readFileSync(path.join(ROOT, 'src', 'client', 'client.ts'), 'utf8')
+  const client = clientSource()
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n')
   assert.doesNotMatch(client, /modscanData\.translated/,

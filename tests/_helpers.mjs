@@ -37,3 +37,14 @@ export function fresh(prefix = 'hd-t-') {
 
 export const leaf = (en, zh) => ({ OriginalText: en, 'Translated_zh-CN': zh })
 export const db = { open: (p) => dbMod.openDb(p), close: () => dbMod.closeDb() }
+
+
+/** 客户端完整源码（入口 + parts 拼接）：源码级断言用。 */
+export function clientSource() {
+  const dir = path.join(REPO_ROOT, 'src', 'client')
+  const partsDir = path.join(dir, 'parts')
+  const parts = fs.existsSync(partsDir)
+    ? fs.readdirSync(partsDir).filter((f) => f.endsWith('.ts')).sort()
+    : []
+  return [fs.readFileSync(path.join(dir, 'client.ts'), 'utf8'), ...parts.map((f) => fs.readFileSync(path.join(partsDir, f), 'utf8'))].join('\n')
+}
