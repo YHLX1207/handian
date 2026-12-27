@@ -98,7 +98,6 @@
               `删除 [${r.domain || '?'}/${r.key}] ${String(r.en || '').slice(0, 60)}（旧译 ${String(r.zh || '').slice(0, 30)}）`))
 
           content = h('div', { key: 'md', style: { display: 'flex', flexDirection: 'column', gap: '6px' } },
-            subBar,
             h('div', { style: S.card },
               h('div', { style: S.meta },
                 '人工校对辅助：先算清「哪些 key 的英文变了 / 新增 / 删除」（纯事实），再逐条判断旧译是否仍适用。' +
