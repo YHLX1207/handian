@@ -15,7 +15,7 @@ Project Zomboid B42 模组汉化的**知识库 + 确定性门禁 + 审核流**�
 
 | 项 | 当前 |
 |---|---|
-| 版本 | **2.1.1** |
+| 版本 | **2.1.2** |
 | 测试 | **569 / 569**（`node --test "tests/**/*.test.mjs"`） |
 | 自检 / 静态检查 / 对照 | 39 / 39 · 0 error · 18 / 18 |
 | CI | Node **22 & 24** 双矩阵，`build → lint → selfcheck → tests → parity` |

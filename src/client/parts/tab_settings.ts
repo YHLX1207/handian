@@ -1,4 +1,5 @@
-        else if (open && tab === 'settings') {
+        function renderTabSettings(): any {
+          let content: any = null
           const setRow = (it: SettingItem): any => {
             /**
              * 把设置项与它的输入框**程序化关联**起来。
@@ -355,4 +356,5 @@
                 )
               : null,
           )
+          return content
         }

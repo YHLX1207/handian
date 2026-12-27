@@ -1,4 +1,5 @@
-        else if (open && tab === 'versions') {
+        function renderTabVersions(): any {
+          let content: any = null
           const vsel = (stamp: string): void => {
             if (!verA || (verA && verB !== '@now')) {
               setVerA(stamp)
@@ -59,4 +60,5 @@
                   DiffView({ diff: verDiff, mode: diffMode, S }))
               : null,
           )
+          return content
         }

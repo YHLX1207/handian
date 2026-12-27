@@ -1,4 +1,6 @@
-        else if (open && tab === 'learn' && learn) {
+        function renderTabLearn(): any {
+          if (!learn) return renderFallback()
+          let content: any = null
           const w = learn.write || {}
           const wouldAdd = Number(w.wouldAdd ?? 0)
           const pickedN = learnPick.length
@@ -55,4 +57,5 @@
             // 分页条：原来是静默丢 108 条，现在明确告诉用户还有多少、可展开
             pagerBar(S, pageLearn),
           )
+          return content
         }

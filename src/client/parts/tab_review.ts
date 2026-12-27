@@ -1,4 +1,6 @@
-        else if (open && tab === 'review' && review) {
+        function renderTabReview(): any {
+          if (!review) return renderFallback()
+          let content: any = null
           const c = review.counts || {}
           const statusBtns = ['pending', 'conflict', 'approved', 'rejected'].map((s) =>
             h('button', {
@@ -256,4 +258,5 @@
               ),
             )
           }
+          return content
         }

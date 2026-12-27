@@ -1,4 +1,5 @@
-        if (open && tab === 'kb') {
+        function renderTabKb(): any {
+          let content: any = null
           if (doc && editMode) {
             // ── 编辑态：改完**提交为候选**，不直接写库（守 S1） ──
             content = h('div', { key: 'ed', style: { display: 'flex', flexDirection: 'column', gap: '6px' } },
@@ -239,4 +240,5 @@
                   ),
             )
           }
+          return content
         }

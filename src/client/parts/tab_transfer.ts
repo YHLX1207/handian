@@ -1,4 +1,5 @@
-        else if (open && tab === 'transfer') {
+        function renderTabTransfer(): any {
+          let content: any = null
           content = h('div', { key: 'tf', style: { display: 'flex', flexDirection: 'column', gap: '8px' } },
             h('div', { style: S.card },
               h('strong', null, '导入'),
@@ -65,4 +66,5 @@
                 : null,
             ),
           )
+          return content
         }

@@ -1,4 +1,5 @@
-        else if (open && tab === 'changes') {
+        function renderTabChanges(): any {
+          let content: any = null
           const ch = changes
           const list = (arr: string[] | undefined, label: string, style: any): any =>
             (arr && arr.length)
@@ -50,4 +51,5 @@
             h('div', { style: S.meta },
               '判据是**内容哈希**（不是修改时间）—— 触碰文件、复制粘贴、Git 检出都会改时间但不改内容。'),
           )
+          return content
         }

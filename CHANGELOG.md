@@ -2,6 +2,22 @@
 
 本文件记录汉典（Handian）的**实质性变化**。格式按版本倒序，类型分组参考 Keep a Changelog。
 
+## 2.1.2 — 2026-12-27
+
+### 重构（标签页）
+
+- 标签页从「一条 `if / else if` 链 + 每段自己给 `content` 赋值」改为
+  **渲染函数 + 注册表**：`tab_*.ts` 各自导出 `renderTabX(): any`，
+  `08_panel.ts` 用 `TAB_VIEWS` 按 `tab` 分发，`content = open ? TAB_VIEWS[tab]?.() ?? null : null`。
+- 切页取数同样收敛为 `loaders` 表：新增页签 = 一个渲染函数 + `TAB_VIEWS` 一行 + `loaders` 一行。
+- 「加载失败 / 加载中」兜底抽成 `renderFallback()`，数据未就绪的页签（审核/体检/回流/统计）
+  统一 `if (!data) return renderFallback()`，不再依赖链尾的 `else if (open)`。
+- 行为与视觉不变；`08_panel.ts` 结构更接近「页签 = 函数」。
+
+### 验证
+
+- 569 / 569 测试、39 / 39 自检、0 lint error、18 / 18 parity；构建产物已同步安装副本。
+
 ## 2.1.1 — 2026-12-27
 
 ### 重构

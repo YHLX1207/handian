@@ -1,4 +1,6 @@
-        else if (open && tab === 'scan' && scan) {
+        function renderTabScan(): any {
+          if (!scan) return renderFallback()
+          let content: any = null
           /**
            * 子页签按钮：**路由早就有了，只是面板一直没接**。
            * 三个都是「体检/质量」的自然延伸，放同页比开新大页签更合理。
@@ -139,4 +141,5 @@
               )),
             )
           }
+          return content
         }

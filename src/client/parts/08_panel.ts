@@ -560,13 +560,17 @@
         useEffect(() => {
           if (!open) return
           report('tab', { id: tab })
-          if (tab === 'kb') { void loadGroups(); if (query.trim()) void doSearch(query) }
-          else if (tab === 'review') void loadReview(reviewStatus)
-          else if (tab === 'scan') void guard(async () => setScan(await api('/handian/api/scan')))
-          else if (tab === 'learn') void guard(async () => setLearn(await api('/handian/api/learn', { minCount: '3' })))
-          else if (tab === 'settings') { void loadSettings(); void loadStorage(); void loadKbs(); void loadBackups() }
-          else if (tab === 'changes') void loadChanges()
-          else if (tab === 'stats') void guard(async () => setStatsData(await api('/handian/api/stats')))
+          // 页签 → 取数动作。新增页签只需在这里加一行。
+          const loaders: Record<string, () => void> = {
+            kb: () => { void loadGroups(); if (query.trim()) void doSearch(query) },
+            review: () => void loadReview(reviewStatus),
+            scan: () => void guard(async () => setScan(await api('/handian/api/scan'))),
+            learn: () => void guard(async () => setLearn(await api('/handian/api/learn', { minCount: '3' }))),
+            settings: () => { void loadSettings(); void loadStorage(); void loadKbs(); void loadBackups() },
+            changes: () => loadChanges(),
+            stats: () => void guard(async () => setStatsData(await api('/handian/api/stats'))),
+          }
+          loaders[tab]?.()
           // `reloadKey` 只用来让「重试」能重新触发这一轮取数（tab 没变时 setTab 不会重跑）
           // eslint-disable-next-line react-hooks/exhaustive-deps
         }, [open, tab, reloadKey])
@@ -646,7 +650,8 @@
             )
           : null
 
-        let content: any = null
+        // 各标签页渲染函数定义在 parts/tab_*.ts，按下面标记内联。
+        // 抽成函数 + 注册表：新增页签 = 一个函数 + `TAB_VIEWS` 一行。
 
         // ① 知识
         // @@PART:tab_kb
@@ -677,6 +682,45 @@
 
         // ⑨ 统计（含任务）
         // @@PART:tab_stats
+
+        function renderFallback(): any {
+          /**
+           * 兜底分支：**区分「加载中」与「加载失败」**（2026-10-31 修）。
+           *
+           * 各页签的渲染条件都写着「有数据」（`tab==='scan' && scan`…），
+           * 请求失败时 state 是 null → 一路落到这里。早先这里只有骨架屏，
+           * 于是失败表现为**永久转圈**；现在先看 `err`：有错就显示错误 + 重试。
+           */
+          return err
+            ? h('div', { key: 'ld-err', style: { display: 'flex', flexDirection: 'column', gap: '6px' } },
+                h('div', { style: S.err }, `加载失败：${err}`),
+                h('div', { style: S.meta }, '可能是宿主未注册路由、库被冻结，或接口返回失败。'),
+                h('div', { style: S.bar },
+                  h('button', {
+                    className: 'hd-btn',
+                    style: S.btn, type: 'button',
+                    onClick: () => { setErr(''); setReloadKey((n: number) => n + 1) },
+                  }, '重试'),
+                ),
+              )
+            : h('div', { key: 'ld' }, Skeleton(S, 4, '正在加载'))
+        }
+
+
+        /** 标签页 → 渲染函数。未识别的 tab 或面板收起 → null。 */
+        const TAB_VIEWS: Record<string, () => any> = {
+          kb: renderTabKb,
+          review: renderTabReview,
+          scan: renderTabScan,
+          look: renderTabLook,
+          learn: renderTabLearn,
+          versions: renderTabVersions,
+          changes: renderTabChanges,
+          settings: renderTabSettings,
+          transfer: renderTabTransfer,
+          stats: renderTabStats,
+        }
+        const content: any = open ? (TAB_VIEWS[tab] ?? (() => null))() : null
 
         // ── 输出 ───────────────────────────────────────────────────
         // 整页模式用**三段式骨架**：页头固定 → 内容区 960px 居中滚动。
