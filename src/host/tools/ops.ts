@@ -252,7 +252,7 @@ export function registerOpsTools(ctx: ToolCtx): void {
       properties: {
         values: {
           type: 'object',
-          description: '要修改的键值对，如 {"autoApprove": true}。留空则只查看',
+          description: '要修改的键值对，如 {"injectEnabled": false}。留空则只查看',
           additionalProperties: true,
         },
         reset: {
