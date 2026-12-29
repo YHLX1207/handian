@@ -117,7 +117,7 @@ export class SettingsError extends Error {
  * 写设置（可批量）。**校验类型与范围**，不合格就整批拒绝。
  *
  * 为什么整批拒绝而不是「跳过坏的写好的」：
- * 设置项之间有时是配套的（比如 autoApprove 与其阈值），
+ * 设置项之间有时是配套的（比如导入篇数上限与字节上限），
  * 写一半会让状态含义不明。宁可让用户改对再一次写完。
  */
 export function write(db: Db, patch: Record<string, unknown>): Record<string, string> {

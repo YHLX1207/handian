@@ -36,7 +36,6 @@
             error: 'check error', warn: 'check warn', empty: '空译', sameEn: '与英文相同', noCJK: '无中文',
             diffUploaded: '与已上传不同', diffBase: '与基准不同',
           }
-          const FLAG_ORDER = ['error', 'warn', 'empty', 'sameEn', 'noCJK', 'diffUploaded']
 
           // ── 列表态：待审查文件 ──
           if (!auditFile) {

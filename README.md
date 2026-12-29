@@ -19,7 +19,7 @@ Project Zomboid B42 模组汉化的**知识库 + 确定性门禁 + 审核流**�
 | 测试 | **609 / 609**（`node --test "tests/**/*.test.mjs"`） |
 | 自检 / 静态检查 / 对照 | 39 / 39 · 0 error · 18 / 18 |
 | CI | Node **22 & 24** 双矩阵，`build → lint → selfcheck → tests → parity` |
-| 规模 | 25 个 agent 工具 · 41 条 HTTP 路由 · 8 个面板标签页 |
+| 规模 | 25 个 agent 工具 · 48 条 HTTP 路由 · 8 个面板标签页 |
 | 运行时依赖 | **零第三方依赖**（Node 内置 `stripTypeScriptTypes` + `node:sqlite`） |
 
 ## 按需唤醒：`/hd <路径…>`
@@ -111,7 +111,7 @@ agent 按列表**一次处理一个文件**：每个都走 `hd_prep` → 翻译/
 ```
 src/host/            宿主侧：知识库、体检、审核、上下文包、档案、自动流水线
   tools/             25 个 agent 工具，按领域拆（ui / kb / mod / ops）
-  routes/            41 条 HTTP 路由，按领域拆（panel / review / kb / mod）
+  routes/            48 条 HTTP 路由，按领域拆（panel / review / kb / mod）
 src/client/          内嵌面板（单入口 bundle）
   client.ts          入口：window.__ModuleLoader__.load
   parts/             构建期内联的片段
@@ -147,7 +147,7 @@ lib/                 构建产物（gitignore，由 scripts/build.mjs 生成）
 > 示例是占位值：真实值由安装位置决定，不要把本机路径写进仓库。
 
 设置方式：`hd_settings` 工具、面板「设置」页，或 `POST /handian/api/settings`。
-当前设置只剩审核 / 注入 / 体检 / 导入导出等确定性项；**没有任何模型或密钥配置**。
+当前设置只剩注入 / 体检回流 / 导入导出 / 备份保留等 7 项确定性配置；**没有任何模型或密钥配置**。
 
 ## 安装与升级
 
