@@ -63,6 +63,8 @@
         const [auditEdits, setAuditEdits] = useState<Record<string, string>>({})
         /** 条目筛选 chip */
         const [auditFilter, setAuditFilter] = useState('all')
+        /** 审查条目的分页上限（原先是硬截断 400 条）。 */
+        const [auditLimit, setAuditLimit] = useState(200)
         /** 待审查（新译/回流）文件列表：校对通过 → 待上传 */
         const [stageFiles, setStageFiles] = useState<Array<{ lane: string; name: string; size: number; at: string }>>([])
         /** 可对比的同名文件对（旧版本 vs 新版本），自动发现。 */
@@ -946,17 +948,12 @@
         // ⑥ 版本
         // @@PART:tab_versions
 
-        // ⑥½ 变更检测
-        // @@PART:tab_changes
-
         // ⑦ 设置（+ 存储迁移）
         // @@PART:tab_settings
 
         // ⑧ 导入导出
         // @@PART:tab_transfer
 
-        // ⑨ 统计（并入概览）
-        // @@PART:tab_stats
         // @@PART:tab_overview
         // @@PART:tab_auto
         // @@PART:tab_mod

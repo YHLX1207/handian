@@ -2,6 +2,26 @@
 
 本文件记录汉典（Handian）的**实质性变化**。格式按版本倒序，类型分组参考 Keep a Changelog。
 
+## 2.5.2 — 2026-12-29
+
+### 优化：look 缓存、审查条分页、死代码清理
+
+- **`look` 查询缓存**（`src/host/look.ts`）：ref_paired 解析、三个阶段目录叶子、50_知识/10_规范 .md
+  全部按文件 mtime/size 指纹缓存（文件变动自动失效）；并把 `oursFor` 改成两遍扫描
+  （有精确命中就不跑模糊 LCS）。重复查询从 ~400 ms 降到 **~60–200 ms**（Battery 61ms / Raider Canteen 74ms）。
+- **审查条目分页**（`tab_review.ts` + `08_panel.ts`）：原先静默 `slice(0, 400)`，现在默认显示 200 条 +
+  「加载更多 / 全部展开」；切换筛选时重置。
+- 删除已并入其他页的 `tab_changes.ts`、`tab_stats.ts` 及其 `@@PART` 标记（不再进入 bundle）。
+- 删除 `modprofile.ts` 的两个零引用导出（`draftable` / `draftMissing`）；删掉 `tab_review.ts` 的
+  死分支 `flag === 'check'`。
+- `hd_settings` 描述示例修正（`injectEnabled`）。
+- 优化后的 `check.py` 同步到 `_系统/发布副本/.../知识库/90_工具/check.py`（此前只在 `~/.dsh/handian` 的运行时副本里）。
+- 新增 `look` 缓存失效测试（改语料 / 改阶段文件后结果更新）。
+
+### 验证
+
+- **611 / 611** 测试、39 / 39 自检、0 lint error、parity 18/18；构建产物已同步安装副本。
+
 ## 2.5.1 — 2026-12-29
 
 ### 审查页「仅对比差异项」+ 设置精简（15 → 7 项）

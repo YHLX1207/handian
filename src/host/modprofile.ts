@@ -561,22 +561,7 @@ export function draftProfile(
   return { dryRun: false, id, mods: facts.mods, entries: facts.entries, action: 'create', proposal: prop.id, body }
 }
 
-/** 列出所有在办模组（供工具列文件用）。 */
-export function draftable(p: Paths): Array<{ id: string; file: string; entries: number; profile: string }> {
-  return coverage(p).items.map((x) => ({
-    id: x.id,
-    file: x.files[0] ?? '',
-    entries: x.entries,
-    profile: x.profile,
-  }))
-}
 
-/**
- * 批量补档案：对**所有缺档案/只有 draft 档案**的在办模组生成候选。
- *
- * 复用一次「全部条目」的解析结果，避免 N 个文件 × N 个文件重复读盘
- * （94 个在办文件实测会读 8000+ 次，太慢）。
- */
 export function draftMissing(
   db: Db,
   p: Paths,

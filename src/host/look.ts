@@ -51,6 +51,132 @@ function hit(en: string, zh: string, kw: string): boolean {
   return en.toLowerCase().includes(k.toLowerCase()) || zh.includes(k)
 }
 
+/**
+ * 查询结果依赖的文件缓存。
+ *
+ * `look` 每次都要读 6.8MB 的 ref_paired、扫三个阶段目录（约 9MB JSON）、
+ * 以及 50_知识 / 10_规范 的全部 .md —— 实测一次查询 300~450ms。
+ * 索引内容只依赖文件（mtime/size 变才重建），缓存后重复查询降到几毫秒。
+ */
+interface LookCacheEntry { sig: string; value: unknown }
+const LOOK_CACHE = new Map<string, LookCacheEntry>()
+
+function statSig(paths: string[]): string {
+  const parts: string[] = []
+  for (const p of paths) {
+    try {
+      const s = fs.statSync(p)
+      parts.push(`${s.mtimeMs}:${s.size}`)
+    } catch {
+      parts.push('-')
+    }
+  }
+  return parts.join('|')
+}
+
+/** 列出目录下（递归）所有 json 文件的路径（用于阶段目录指纹）。 */
+function listJsonFiles(dir: string, out: string[] = []): string[] {
+  let ent: fs.Dirent[] = []
+  try { ent = fs.readdirSync(dir, { withFileTypes: true }) } catch { return out }
+  for (const e of ent) {
+    const full = path.join(dir, e.name)
+    if (e.isDirectory()) listJsonFiles(full, out)
+    else if (e.name.endsWith('.json')) out.push(full)
+  }
+  return out
+}
+
+interface LookLeaf { en: string; enLower: string; zh: string; file: string; full: string }
+interface LookDocs { slug: string; title: string; lower: string; body: string; bodyLower: string }
+
+/** ref_paired 解析结果缓存（每条 {en, zh}）。 */
+function pairedRows(p: Paths): Array<{ en: string; zh: string }> | null {
+  const f = path.join(p.kbRoot, '30_语料', 'ref_paired.jsonl')
+  if (!fs.existsSync(f)) return null
+  const sig = statSig([f])
+  const hit = LOOK_CACHE.get('paired')
+  if (hit && hit.sig === sig) return hit.value as Array<{ en: string; zh: string }>
+  const rows: Array<{ en: string; zh: string }> = []
+  let text = ''
+  try { text = fs.readFileSync(f, 'utf8') } catch { return null }
+  for (const line of text.split('\n')) {
+    if (!line.trim()) continue
+    let row: Record<string, unknown>
+    try { row = JSON.parse(line) as Record<string, unknown> } catch { continue }
+    const en = row.en ?? row.EN ?? row.original
+    const zh = row.zh ?? row.ZH ?? row.translation
+    if (typeof en === 'string' && typeof zh === 'string') rows.push({ en, zh })
+  }
+  LOOK_CACHE.set('paired', { sig, value: rows })
+  return rows
+}
+
+/** 阶段目录（待审查/待上传/已上传）全部译文叶子缓存。 */
+function stageLeaves(p: Paths): LookLeaf[] {
+  const root = projectRoot(p)
+  const files: string[] = []
+  for (const stage of ['待审查', '待上传', '已上传']) {
+    const dir = path.join(root, stage)
+    if (fs.existsSync(dir)) listJsonFiles(dir, files)
+  }
+  const sig = statSig(files)
+  const hit = LOOK_CACHE.get('stages:' + root)
+  if (hit && hit.sig === sig) return hit.value as LookLeaf[]
+  const leaves: LookLeaf[] = []
+  for (const full of files) {
+    let obj: unknown
+    try { obj = JSON.parse(fs.readFileSync(full, 'utf8')) } catch { continue }
+    const file = path.basename(full)
+    const visit = (o: unknown): void => {
+      if (!o || typeof o !== 'object') return
+      const rec = o as Record<string, unknown>
+      if (typeof rec.OriginalText === 'string') {
+        const zh = rec['Translated_zh-CN']
+        if (typeof zh === 'string' && zh.trim()) {
+          const en = rec.OriginalText.trim()
+          leaves.push({ en, enLower: en.toLowerCase(), zh: zh.trim(), file, full })
+        }
+        return
+      }
+      for (const v of Object.values(rec)) if (v && typeof v === 'object') visit(v)
+    }
+    visit(obj)
+  }
+  LOOK_CACHE.set('stages:' + root, { sig, value: leaves })
+  return leaves
+}
+
+/** 50_知识 / 10_规范 的 md 文档缓存。 */
+function kbDocs(p: Paths): LookDocs[] {
+  const dirs = [path.join(p.kbRoot, '50_知识'), path.join(p.kbRoot, '10_规范')]
+  const files: string[] = []
+  for (const d of dirs) {
+    if (!fs.existsSync(d)) continue
+    for (const name of fs.readdirSync(d)) if (name.endsWith('.md')) files.push(path.join(d, name))
+  }
+  const sig = statSig(files)
+  const hit = LOOK_CACHE.get('docs:' + p.kbRoot)
+  if (hit && hit.sig === sig) return hit.value as LookDocs[]
+  const docs: LookDocs[] = []
+  for (const full of files) {
+    let text = ''
+    try { text = fs.readFileSync(full, 'utf8') } catch { continue }
+    const name = path.basename(full)
+    const titleM = /^title:\s*(.+)$/m.exec(text)
+    const title = titleM ? titleM[1].trim() : name.replace(/\.md$/i, '')
+    const body = text.replace(/^---[\s\S]*?---\s*/, '')
+    docs.push({
+      slug: name.replace(/\.md$/i, ''),
+      title,
+      lower: text.toLowerCase(),
+      body,
+      bodyLower: body.toLowerCase(),
+    })
+  }
+  LOOK_CACHE.set('docs:' + p.kbRoot, { sig, value: docs })
+  return docs
+}
+
 /** 原版配对语料：双向子串，按译法聚合。 */
 function vanillaFor(p: Paths, kw: string, limit = 10): {
   rows: Array<{ zh: string; en: string; count: number }>
@@ -72,22 +198,17 @@ function vanillaFor(p: Paths, kw: string, limit = 10): {
     const t = s.replace(/\s+/g, ' ').trim()
     return [...t].length <= CAP ? t : [...t].slice(0, CAP).join('') + '…'
   }
-  const f = path.join(p.kbRoot, '30_语料', 'ref_paired.jsonl')
-  if (!fs.existsSync(f)) return { rows: [], total: 0, exactRows: [], tokenRows: [] }
+  const rowsRaw = pairedRows(p)
+  if (!rowsRaw) return { rows: [], total: 0, exactRows: [], tokenRows: [] }
   const tokens = contentTokens(kw)
   const tokenCount = new Map<string, number>()
   const byZh = new Map<string, { zh: string; en: string; count: number }>()
   const exactZh = new Map<string, number>()
   const kwLow = kw.trim().toLowerCase()
   let total = 0
-  const text = fs.readFileSync(f, 'utf8')
-  for (const line of text.split('\n')) {
-    if (!line.trim()) continue
-    let row: Record<string, unknown>
-    try { row = JSON.parse(line) as Record<string, unknown> } catch { continue }
-    const en = row.en ?? row.EN ?? row.original
-    const zh = row.zh ?? row.ZH ?? row.translation
-    if (typeof en !== 'string' || typeof zh !== 'string') continue
+  for (const row of rowsRaw) {
+    const en = row.en
+    const zh = row.zh
     // 部件级实证：整句精确里没有，但组成词的 exact 英文在语料里有对照
     const enLower = en.trim().toLowerCase()
     if (tokens.length > 1 && tokens.includes(enLower)) {
@@ -184,7 +305,7 @@ function ratio(a: string, b: string): number {
 
 /** 我们自己的译文：先精确，再模糊 ≥0.62。 */
 function oursFor(p: Paths, kw: string, limit = 10, exclude?: string): { rows: Array<{
-  zh: string; count: number; files: string[]; exact: boolean
+  zh: string; count: number; files: string[]; exact: boolean; exampleEn?: string; ratio?: number
 }>; excluded: string[] } {
   const skip = new Set<string>()
   const root = projectRoot(p)
@@ -195,66 +316,51 @@ function oursFor(p: Paths, kw: string, limit = 10, exclude?: string): { rows: Ar
   if (!fs.existsSync(root)) return { rows: [], excluded: [] }
   const target = kw.trim()
   const targetL = target.toLowerCase()
-  const excluded: string[] = []
+  const srcTokens = contentTokens(target)
+  const leaves = stageLeaves(p)
+  const excludedSet = new Set<string>()
   const exactMap = new Map<string, { count: number; files: Set<string> }>()
   const fuzzy: Array<{ en: string; zh: string; ratio: number; file: string }> = []
 
-  const walk = (dir: string): void => {
-    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
-      const full = path.join(dir, ent.name)
-      if (ent.isDirectory()) { walk(full); continue }
-      if (!ent.name.endsWith('.json')) continue
-      if (skip.has(path.resolve(full))) { excluded.push(ent.name); return }
-      let obj: unknown
-      try { obj = JSON.parse(fs.readFileSync(full, 'utf8')) } catch { continue }
-      const visit = (o: unknown): void => {
-        if (!o || typeof o !== 'object') return
-        const rec = o as Record<string, unknown>
-        if (typeof rec.OriginalText === 'string') {
-          const en = rec.OriginalText.trim()
-          const enLower = en.toLowerCase()
-          const zh = rec['Translated_zh-CN']
-          if (typeof zh !== 'string' || !zh.trim()) return
-          if (enLower === targetL) {
-            const cur = exactMap.get(zh) ?? { count: 0, files: new Set<string>() }
-            cur.count++
-            cur.files.add(ent.name)
-            exactMap.set(zh, cur)
-            return
-          }
-          // 模糊：只在没有精确命中时才有意义，这里先收集。
-          // ⚠ 不能只用整串字符相似度：`provider count` / `Raider vehicle chance`
-          // 与 `Raider Canteen` 的字符 LCS 都能到 0.62+，但语义毫不相干。
-          // 多词查询必须有**内容词交集**，且相似度够高（共享词只覆盖一半时要求 0.65），
-          // 单字查询保持原阈值。
-          if (fuzzy.length < 800) {
-            const candTokens = contentTokens(en)
-            const srcTokens = contentTokens(target)
-            let shared = 0
-            for (const w of srcTokens) if (candTokens.includes(w)) shared++
-            const tokenOk = srcTokens.length <= 1 || shared > 0
-            const threshold = srcTokens.length > 1 && shared <= Math.ceil(srcTokens.length / 2) ? 0.65 : 0.62
-            const r = ratio(targetL, enLower)
-            if (tokenOk && r >= threshold) fuzzy.push({ en, zh: zh.trim(), ratio: r, file: ent.name })
-          }
-          return
-        }
-        for (const v of Object.values(rec)) if (v && typeof v === 'object') visit(v)
-      }
-      visit(obj)
+  // 第一遍：只找精确命中（便宜，字符串比较）。有精确命中就完全不跑模糊 LCS。
+  for (const leaf of leaves) {
+    const resolved = path.resolve(leaf.full)
+    if (skip.has(resolved)) {
+      excludedSet.add(leaf.file)
+      continue
+    }
+    if (leaf.enLower === targetL) {
+      const cur = exactMap.get(leaf.zh) ?? { count: 0, files: new Set<string>() }
+      cur.count++
+      cur.files.add(leaf.file)
+      exactMap.set(leaf.zh, cur)
     }
   }
-  // 只走阶段目录，不递归 `_系统/`（参考译文、发布副本都是大目录）
-  for (const stage of ['待审查', '待上传', '已上传']) {
-    const dir = path.join(root, stage)
-    if (fs.existsSync(dir)) walk(dir)
+  if (!exactMap.size) {
+    // 第二遍（仅无精确命中时）：模糊匹配。
+    // ⚠ 不能只用整串字符相似度：`provider count` / `Raider vehicle chance`
+    // 与 `Raider Canteen` 的字符 LCS 都能到 0.62+，但语义毫不相干。
+    // 多词查询必须有**内容词交集**，且相似度够高（共享词只覆盖一半时要求 0.65），
+    // 单字查询保持原阈值。
+    for (const leaf of leaves) {
+      if (skip.has(path.resolve(leaf.full))) continue
+      if (fuzzy.length >= 800) break
+      const candTokens = contentTokens(leaf.en)
+      let shared = 0
+      for (const w of srcTokens) if (candTokens.includes(w)) shared++
+      const tokenOk = srcTokens.length <= 1 || shared > 0
+      if (!tokenOk) continue
+      const threshold = srcTokens.length > 1 && shared <= Math.ceil(srcTokens.length / 2) ? 0.65 : 0.62
+      const r = ratio(targetL, leaf.enLower)
+      if (r >= threshold) fuzzy.push({ en: leaf.en, zh: leaf.zh, ratio: r, file: leaf.file })
+    }
   }
 
   if (exactMap.size) {
     return { rows: [...exactMap.entries()]
       .map(([zh, v]) => ({ zh, count: v.count, files: [...v.files].slice(0, 3), exact: true }))
       .sort((a, b) => b.count - a.count)
-      .slice(0, limit), excluded }
+      .slice(0, limit), excluded: [...excludedSet] }
   }
   // 模糊兜底：按相似度降序，按译法聚合（保留最相似的那条英文作示例）
   const byZh = new Map<string, { count: number; files: Set<string>; best: number; exampleEn: string }>()
@@ -268,42 +374,29 @@ function oursFor(p: Paths, kw: string, limit = 10, exclude?: string): { rows: Ar
   return { rows: [...byZh.entries()]
     .map(([zh, v]) => ({ zh, count: v.count, files: [...v.files].slice(0, 3), exact: false, exampleEn: v.exampleEn, ratio: v.best }))
     .sort((a, b) => (b.ratio ?? 0) - (a.ratio ?? 0) || b.count - a.count)
-    .slice(0, limit), excluded }
+    .slice(0, limit), excluded: [...excludedSet] }
 }
 
 /**
  * 知识文档检索：按英文关键词（≥3 字符、去停用词）在 10_规范 / 50_知识 的标题与正文里找相关条目。
- * 用于给「三源都没有」的查询补上规范/裁决层面的依据（如弹药容器统一格式）。
+ * 用于给「三源都没有」的查询补上规范/裁决层面的证据（如弹药容器统一格式）。
  */
 function kbDocsFor(p: Paths, kw: string, limit = 4): Array<{ slug: string; title: string; hits: string[]; snippet: string }> {
   const stop = new Set(['the', 'and', 'for', 'with', 'from', 'into', 'put', 'are', 'you', 'your', 'this', 'that', 'has', 'have', 'not'])
   const tokens = [...new Set((kw.toLowerCase().match(/[a-z0-9]{3,}/g) ?? []).filter((t) => !stop.has(t)))]
   if (!tokens.length) return []
   const out: Array<{ slug: string; title: string; hits: string[]; snippet: string }> = []
-  const scanDir = (dir: string): void => {
-    if (!fs.existsSync(dir)) return
-    for (const name of fs.readdirSync(dir)) {
-      if (!name.endsWith('.md')) continue
-      const full = path.join(dir, name)
-      let text = ''
-      try { text = fs.readFileSync(full, 'utf8') } catch { continue }
-      const lower = text.toLowerCase()
-      const hits = tokens.filter((t) => lower.includes(t))
-      if (hits.length < 2) continue
-      const titleM = /^title:\s*(.+)$/m.exec(text)
-      const title = titleM ? titleM[1].trim() : name.replace(/\.md$/i, '')
-      // 摘要：第一条命中 token 附近的正文片段
-      let snippet = ''
-      const body = text.replace(/^---[\s\S]*?---\s*/, '')
-      for (const tok of hits) {
-        const i = body.toLowerCase().indexOf(tok)
-        if (i >= 0) { snippet = body.slice(Math.max(0, i - 40), i + 80).replace(/\s+/g, ' ').trim(); break }
-      }
-      out.push({ slug: name.replace(/\.md$/i, ''), title, hits, snippet })
+  for (const doc of kbDocs(p)) {
+    const hits = tokens.filter((t) => doc.lower.includes(t))
+    if (hits.length < 2) continue
+    // 摘要：第一条命中 token 附近的正文片段
+    let snippet = ''
+    for (const tok of hits) {
+      const i = doc.bodyLower.indexOf(tok)
+      if (i >= 0) { snippet = doc.body.slice(Math.max(0, i - 40), i + 80).replace(/\s+/g, ' ').trim(); break }
     }
+    out.push({ slug: doc.slug, title: doc.title, hits, snippet })
   }
-  scanDir(path.join(p.kbRoot, '50_知识'))
-  scanDir(path.join(p.kbRoot, '10_规范'))
   return out.sort((a, b) => b.hits.length - a.hits.length).slice(0, limit)
 }
 

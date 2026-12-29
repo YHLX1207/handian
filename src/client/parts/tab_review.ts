@@ -94,7 +94,6 @@
           const matchFlag = (e: any): boolean => {
             if (flag === 'all') return true
             if (flag === 'issue') return e.flags.includes('error') || e.flags.includes('warn') || e.flags.includes('empty')
-            if (flag === 'check') return e.flags.includes('error') || e.flags.includes('warn')
             if (flag === 'warn') return e.flags.includes('warn')
             if (flag === 'empty') return e.flags.includes('empty')
             if (flag === 'sameEn') return e.flags.includes('sameEn')
@@ -151,10 +150,23 @@
             )
           }
 
+          const auditShown = Math.min(shown.length, Math.max(auditLimit || 200, 200))
+          const auditPager = shown.length > auditShown
+            ? h('div', { style: S.bar },
+                h('span', { style: S.meta }, `显示 ${auditShown} / ${shown.length} 条`),
+                h('button', {
+                  className: 'hd-btn', style: S.btn, type: 'button',
+                  onClick: () => setAuditLimit((n: number) => n + 200),
+                }, '加载更多'),
+                h('button', {
+                  className: 'hd-btn', style: S.btn, type: 'button',
+                  onClick: () => setAuditLimit(shown.length),
+                }, '全部展开'))
+            : null
           const chip = (id: string, label: string, n: number, on: boolean): any => h('button', {
             key: id, className: 'hd-btn', type: 'button',
             style: on ? S.btnOn : S.btn,
-            onClick: () => setAuditFilter(id),
+            onClick: () => { setAuditFilter(id); setAuditLimit(200) },
           }, `${label} ${n}`)
 
           content = h('div', { key: 'rvwrap', style: { display: 'flex', flexDirection: 'column', gap: '6px' } },
@@ -211,8 +223,8 @@
             ),
             shown.length
               ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: '4px' } },
-                  ...shown.slice(0, 400).map(rowView),
-                  shown.length > 400 ? h('div', { style: S.meta }, `… 另有 ${shown.length - 400} 条未显示（用筛选缩小范围）`) : null)
+                  ...shown.slice(0, auditShown).map(rowView),
+                  auditPager)
               : h('div', { style: S.empty }, '当前筛选下没有条目。'),
             h('div', { style: S.meta },
               `共 ${entries.length} 条　显示 ${shown.length} 条` + (dirtyCount ? `　已改 ${dirtyCount} 条（保存后写回文件并复检）` : '')),

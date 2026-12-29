@@ -80,3 +80,31 @@ test('look：整句无精确命中但组成词有原版对照时给出词级证�
     assert.match(r.verdict, /组成词|词级/)
   } finally { c.cleanup() }
 })
+
+
+test('look：缓存随文件变化失效（改了阶段文件/语料后结果更新）', async () => {
+  const c = fresh()
+  try {
+    fs.writeFileSync(path.join(c.kb, '30_语料', 'ref_paired.jsonl'),
+      JSON.stringify({ en: 'Cache Probe', zh: '缓存探针' }) + '\n', 'utf8')
+    const r1 = lookMod.look(c.paths, 'Cache Probe')
+    assert.ok(r1.vanilla.some((x) => x.zh === '缓存探针'), '首次应命中')
+    // 改语料：缓存应按 mtime/size 失效
+    await new Promise((r) => setTimeout(r, 30))
+    fs.writeFileSync(path.join(c.kb, '30_语料', 'ref_paired.jsonl'),
+      JSON.stringify({ en: 'Cache Probe', zh: '缓存探针改' }) + '\n', 'utf8')
+    const r2 = lookMod.look(c.paths, 'Cache Probe')
+    assert.ok(r2.vanilla.some((x) => x.zh === '缓存探针改'), '改语料后应重新读取')
+    assert.ok(!r2.vanilla.some((x) => x.zh === '缓存探针'), '旧值不应残留')
+    // 改阶段文件：ours 应按 mtime/size 失效
+    fs.writeFileSync(path.join(c.root, '待审查', '新译', 'x.json'),
+      JSON.stringify({ M: { Recipes: { k1: { OriginalText: 'Own Probe', 'Translated_zh-CN': '我们的旧' } } } }), 'utf8')
+    const r3 = lookMod.look(c.paths, 'Own Probe')
+    assert.ok(r3.ours.some((x) => x.zh === '我们的旧'))
+    await new Promise((r) => setTimeout(r, 30))
+    fs.writeFileSync(path.join(c.root, '待审查', '新译', 'x.json'),
+      JSON.stringify({ M: { Recipes: { k1: { OriginalText: 'Own Probe', 'Translated_zh-CN': '我们的新' } } } }), 'utf8')
+    const r4 = lookMod.look(c.paths, 'Own Probe')
+    assert.ok(r4.ours.some((x) => x.zh === '我们的新'), '改阶段文件后应重新读取')
+  } finally { c.cleanup() }
+})
