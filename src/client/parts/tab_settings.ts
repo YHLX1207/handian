@@ -1,5 +1,5 @@
         function loadTabSettings(): void { void loadSettings(); void loadStorage(); void loadKbs(); void loadBackups() }
-        function renderTabSettings(): any {
+        function renderSettingsCore(): any {
           let content: any = null
           const setRow = (it: SettingItem): any => {
             /**
@@ -88,10 +88,9 @@
           const st = storage
           // 按 key 前缀分组；每组可折叠
           const groupOf = (key: string): string => {
-            if (key.startsWith('autoApprove') || key.startsWith('bulkApprove') || key === 'reviewerName') return '审核'
             if (key.startsWith('inject')) return '注入'
-            if (key.startsWith('learn') || key.startsWith('incremental') || key.startsWith('scan')) return '体检与回流'
-            if (key.startsWith('import') || key.startsWith('backup') || key.startsWith('findings')) return '导入导出与备份'
+            if (key.startsWith('learn') || key.startsWith('incremental')) return '体检与回流'
+            if (key.startsWith('import') || key.startsWith('backup')) return '导入导出与备份'
             return '其他'
           }
           const q = settingsQuery.trim().toLowerCase()
@@ -135,7 +134,7 @@
             h('div', { style: { marginTop: '8px' } },
               h('strong', null, '存储位置'),
               h('div', { style: S.meta },
-                '派生态（索引/版本/备份/审核/指纹）。知识正文永远在知识库根下，搬家不会动它。'),
+                '派生态（索引/版本/备份/审查/指纹）。知识正文永远在知识库根下，搬家不会动它。'),
             ),
             st
               ? h('div', { style: S.card },
@@ -327,7 +326,7 @@
             h('div', { style: { marginTop: '8px' } },
               h('strong', null, '备份与恢复'),
               h('div', { style: S.meta },
-                '备份的是**派生态**（索引/审核/版本/指纹）。恢复前会自动再备份一份当前状态，' +
+                '备份的是**派生态**（索引/审查/版本/指纹）。恢复前会自动再备份一份当前状态，' +
                 '恢复错了用那份再恢复即可。'),
             ),
             h('div', { style: S.bar },
@@ -373,7 +372,7 @@
                         ? h('button', {
                             className: 'hd-btn', style: S.btnDanger, type: 'button',
                             onClick: () => ask(
-                              '恢复到「' + b.name + '」？\n\n会用这份备份覆盖当前索引/审核/版本；' +
+                              '恢复到「' + b.name + '」？\n\n会用这份备份覆盖当前索引/审查/版本；' +
                               '恢复前会先自动备份当前状态。',
                               () => void restoreBackupByName(b.name)),
                           }, '恢复')
@@ -404,4 +403,21 @@
               : null,
           )
           return content
+        }
+
+
+        function renderTabSettings(): any {
+          const subTab = (id: string, label: string): any => h('button', {
+            key: id, type: 'button',
+            style: settingsTab === id ? S.btnOn : S.btn,
+            onClick: () => setSettingsTab(id),
+          }, label)
+          const subBar = h('div', { style: S.bar },
+            subTab('settings', '设置与存储'),
+            subTab('transfer', '导入导出'),
+          )
+          return h('div', { key: 'se-wrap', style: { display: 'flex', flexDirection: 'column', gap: '8px' } },
+            subBar,
+            settingsTab === 'transfer' ? renderTabTransfer() : renderSettingsCore(),
+          )
         }

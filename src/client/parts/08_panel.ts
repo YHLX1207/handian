@@ -19,10 +19,10 @@
         const [kbDraftOnly, setKbDraftOnly] = useState(false)
         const [doc, setDoc] = useState<DocView | null>(null)
 
-        // 审核
+        // 审查
         const [review, setReview] = useState<any>(null)
         const [reviewStatus, setReviewStatus] = useState('pending')
-        /** 审核筛选：动作类型 / 关键词（在已取回的候选上过滤）。 */
+        /** 审查筛选：动作类型 / 关键词（在已取回的候选上过滤）。 */
         const [reviewKind, setReviewKind] = useState('all')
         const [reviewQuery, setReviewQuery] = useState('')
         /** 已勾选的候选 id（批量批准/拒绝用）。 */
@@ -46,6 +46,23 @@
         const [modDiffLook, setModDiffLook] = useState<any>(null)
         /** 校对建议筛选：all / high / medium / low；只看某类变更。 */
         const [proofFilter, setProofFilter] = useState('all')
+        /** 审查页的子视图：translation（译文审查，默认）/ knowledge（知识候选队列）。 */
+        const [auditTab, setAuditTab] = useState('translation')
+        /** 对照页子视图：look（三源对照）/ learn（术语回流）。 */
+        const [lookTab, setLookTab] = useState('look')
+        /** 设置页子视图：settings（设置与存储）/ transfer（导入导出）。 */
+        const [settingsTab, setSettingsTab] = useState('settings')
+        /** 工具页子视图：auto（自动流水线）/ mod（模组档案）/ diag（诊断）。 */
+        const [toolsTab, setToolsTab] = useState('auto')
+        /** 待审查文件清单（/api/audit/list） */
+        const [auditList, setAuditList] = useState<any>(null)
+        /** 当前审查的文件：{ file, info, entries, check } */
+        const [auditFile, setAuditFile] = useState<string | null>(null)
+        const [auditInfo, setAuditInfo] = useState<any>(null)
+        /** 本次审查的修改：key → 新译文 */
+        const [auditEdits, setAuditEdits] = useState<Record<string, string>>({})
+        /** 条目筛选 chip */
+        const [auditFilter, setAuditFilter] = useState('all')
         /** 待审查（新译/回流）文件列表：校对通过 → 待上传 */
         const [stageFiles, setStageFiles] = useState<Array<{ lane: string; name: string; size: number; at: string }>>([])
         /** 可对比的同名文件对（旧版本 vs 新版本），自动发现。 */
@@ -122,7 +139,7 @@
         const pageKbHits = usePaged(kbHits.length, 30)
         const pageBackups = usePaged(backups.length, 20)
         /**
-         * 审核队列也要分页（2026-10-31 加）。
+         * 审查队列也要分页（2026-10-31 加）。
          *
          * 服务端 `GET /api/review` 默认 `limit=50`，而页签上的计数是**全量**
          * （实测 approved 176 条、接口只回 50）。早先面板把这 50 条全量渲染、
@@ -362,7 +379,7 @@
           pushToast('已导出「' + slug + '」')
         }), [guard])
 
-        /** 按磁盘上的 `.md` 重建索引（当新知识导入，走审核、落草稿）。 */
+        /** 按磁盘上的 `.md` 重建索引（当新知识导入，走审查、落草稿）。 */
         const doImportFiles = useCallback((dryRun: boolean) => guard(async () => {
           const d = await post('/handian/api/import', { mode: 'files', dryRun })
           setImportRes(d)
@@ -429,7 +446,7 @@
          * 进入编辑态。
          *
          * **不直接写库** —— 编辑的内容会走 `/api/review` 提交为候选，
-         * 由人在审核队列里批准。这守着 S1 与「唯一写入口」的规矩。
+         * 由人在审查队列里批准。这守着 S1 与「唯一写入口」的规矩。
          */
         const startEdit = useCallback(() => {
           if (!doc) return
@@ -449,7 +466,7 @@
             note: '面板编辑',
           })
           setEditMode(false)
-          pushToast('已提交为候选，去「审核」里批准')
+          pushToast('已提交为候选，去「审查」里批准')
           await loadReview('pending')
         }), [guard, doc, editBody, editTitle, loadReview])
 
@@ -482,7 +499,7 @@
           })
           setNewMode(false)
           setNewTitle(''); setNewBody(''); setNewSource('')
-          pushToast('已提交为候选，去「审核」里批准')
+          pushToast('已提交为候选，去「审查」里批准')
           await loadReview('pending')
         }), [guard, newTitle, newBody, newKind, newSource, loadReview])
 
@@ -581,10 +598,18 @@
           else pushToast(dryRun ? '预演完成（未写盘）' : ('已写入 ' + String(d.output || '')))
         }), [guard, autoFile])
 
-        /** 模组升级对比（纯事实）+ 重置校对状态。 */
+        /**
+         * 审查对比：old（基准：待处理原文 / 已上传上一版）→ new（待审查：待审查文件）。
+         * 一次调用同时得到：英文变更（升级）、译法建议（advice）、译文差异（texts）。
+         */
         const runModDiff = useCallback(() => guard(async () => {
-          if (!modDiffOld.trim() || !modDiffNew.trim()) throw new Error('旧 / 新两个文件都要填')
-          const d = await api('/handian/api/moddiff', { old: modDiffOld.trim(), new: modDiffNew.trim() })
+          if (!modDiffNew.trim()) throw new Error('先选待审查的文件')
+          const oldPath = modDiffOld.trim()
+          const newPath = modDiffNew.trim()
+          const d: any = oldPath
+            ? await api('/handian/api/moddiff', { old: oldPath, new: newPath })
+            : { ok: false, error: '请选择基准（待处理 或 已上传）' }
+          if (!d.ok) throw new Error(String(d.error || '对比失败'))
           setModDiffRes(d)
           setModDiffPick({})
           setModDiffDraft({})
@@ -592,9 +617,9 @@
         }), [guard, modDiffOld, modDiffNew])
 
         /** 行内三源对照（查原版 / 术语 / 旧译）。 */
-        const lookForDiff = useCallback((id: string, text: string) => guard(async () => {
+        const lookForDiff = useCallback((id: string, text: string, exclude?: string) => guard(async () => {
           if (!text.trim()) { pushToast('这条没有新英文可查', 'error'); return }
-          const res = await api('/handian/api/look', { text })
+          const res = await api('/handian/api/look', exclude ? { text, exclude } : { text })
           setModDiffLook({ id, res })
         }), [guard])
 
@@ -648,23 +673,27 @@
           }
         }, [modDiffOld, modDiffNew])
 
-        /** 写出校对结果：新版本完整副本 + 改过的译文 → 待审查/新译 或 待上传。 */
+        /** 写出审查结果：新版本副本 + 改过的译文 → 待审查/新译 或 待上传（待审查里的原件被消费掉）。 */
         const saveModDiffResult = useCallback((dirty: Array<[string, { newZh?: string }]>, target: '待审查/新译' | '待上传' = '待审查/新译') => guard(async () => {
           const edits: Record<string, string> = {}
           for (const [k, v] of dirty) edits[k] = String(v.newZh || '')
           const d = await post('/handian/api/moddiff', {
             old: modDiffOld.trim(), new: modDiffNew.trim(), edits, target,
+            // 待上传时：若 new 来自待审查，成功后删掉待审查里的原件（避免重复）
+            consume: target === '待上传' && /^待审查\//.test(modDiffNew.trim()),
           })
           if (!d.ok) throw new Error(String(d.error || '写出失败') + (d.gate?.detail ? '：' + d.gate.detail : ''))
           if (d.promoted) pushToast('已通过 check.py，进入 待上传：' + String(d.output || ''))
           else if (d.already) pushToast('待上传已有相同文件（已去重）')
           else pushToast('已写出：' + String(d.output || '') + '（' + String(d.applied || 0) + ' 条改动）')
+          void loadStageFiles()
         }), [guard, modDiffOld, modDiffNew])
 
-        /** 自动发现可对比的同名文件对 + 各阶段现有文件（供下拉与自动填入）。 */
+        /** 自动发现「待审查文件 + 参照基准」+ 各阶段现有文件（供下拉与自动填入）。 */
         const loadProofPairs = useCallback(() => guard(async () => {
           const d = await api('/handian/api/moddiff/pairs')
-          setProofPairs(d.pairs || [])
+          const pairs: Array<{ name: string; old: string; new: string; baseline: string }> = d.pairs || []
+          setProofPairs(pairs)
           const lanes = ['待处理/新译', '待处理/回流', '待审查/新译', '待审查/回流', '待上传', '已上传']
           const results = await Promise.all(lanes.map((lane) => api('/handian/api/stage/list', { stage: lane })))
           const files = lanes.map((lane, i) => ({
@@ -672,23 +701,64 @@
             names: (results[i]?.files || []).map((f: any) => f.name),
           }))
           setProofFiles(files)
-          // 自动填入：新版本取待处理/新译的第一个；旧版本优先同名（待审查 > 待上传 > 已上传）
-          setModDiffNew((cur) => cur || (files[0]?.names[0] ? '待处理/新译/' + files[0].names[0] : ''))
-          setTimeout(() => {
-            setModDiffOld((cur) => {
-              if (cur) return cur
-              const newName = (files[0]?.names || [])[0]
-              if (!newName) return ''
-              for (const lane of ['待审查/新译', '待审查/回流', '待上传', '已上传']) {
-                const f = files.find((x) => x.lane === lane)
-                if (f?.names.includes(newName)) return lane + '/' + newName
+          // 自动填入：以「待审查」里的待审查文件为 new，参照基准（待处理/已上传）为 old
+          const first = pairs[0]
+          const fallbackNew = files.find((x) => x.lane === '待审查/新译')?.names[0]
+            ? '待审查/新译/' + files.find((x) => x.lane === '待审查/新译')!.names[0]
+            : ''
+          setModDiffNew((cur) => cur || (first ? first.new : fallbackNew))
+          setModDiffOld((cur) => cur || (first ? first.old : ''))
+          // 自动跑第一组（只要还显示着旧的对比结果就重跑，切页回来也能看到最新）
+          if (first && first.old && first.new) {
+            void guard(async () => {
+              const d = await api('/handian/api/moddiff', { old: first.old, new: first.new })
+              if (d?.ok) {
+                setModDiffRes(d)
+                setModDiffPick({})
+                setModDiffDraft({})
               }
-              return files.find((x) => x.lane === '已上传')?.names[0]
-                ? '已上传/' + files.find((x) => x.lane === '已上传')!.names[0]
-                : ''
-            })
-          }, 0)
+            })()
+          }
         }), [guard])
+
+        /** 待审查文件清单（带 check.py 摘要）。 */
+        const loadAuditList = useCallback(() => guard(async () => {
+          const d = await api('/handian/api/audit/list')
+          setAuditList(d.files || [])
+        }), [guard])
+
+        /** 打开一个待审查文件（读取条目 + 复检）。 */
+        const openAuditFile = useCallback((file: string, keepEdits = false) => guard(async () => {
+          const d = await api('/handian/api/audit', { file })
+          if (!d.ok) throw new Error(String(d.error || '读取失败'))
+          setAuditFile(file)
+          setAuditInfo(d)
+          if (!keepEdits) { setAuditEdits({}); setAuditFilter('all') }
+        }), [guard])
+
+        /** 保存修改（写回待审查文件）并复检。 */
+        const saveAuditCurrent = useCallback(() => guard(async () => {
+          const d = await post('/handian/api/audit', { action: 'save', file: auditFile, edits: auditEdits })
+          if (!d.ok) throw new Error(String(d.error || '保存失败'))
+          pushToast('已保存 ' + String(d.applied ?? 0) + ' 条修改，check.py：' + String(d.check?.detail || ''))
+          setAuditEdits({})
+          const fresh = await api('/handian/api/audit', { file: auditFile })
+          if (fresh?.ok) setAuditInfo(fresh)
+          await loadAuditList()
+        }), [guard, auditFile, auditEdits, loadAuditList])
+
+        /** 审查通过：保存 → check.py 门禁 → 移入待上传。 */
+        const passAuditCurrent = useCallback(() => guard(async () => {
+          const d = await post('/handian/api/audit', { action: 'pass', file: auditFile, edits: auditEdits })
+          if (!d.ok) {
+            const ck = d.check?.detail ? '：' + d.check.detail : ''
+            throw new Error(String(d.error || '未通过') + ck)
+          }
+          pushToast(d.already ? '待上传已有相同文件（已去重）' : '审查通过 → ' + String(d.to || '待上传'))
+          setAuditEdits({}); setAuditFile(null); setAuditInfo(null)
+          await loadAuditList()
+          void loadStageFiles()
+        }), [guard, auditFile, auditEdits, loadAuditList])
 
         /** 待审查文件列表（新译 + 回流）。 */
         const loadStageFiles = useCallback(() => guard(async () => {
@@ -802,7 +872,7 @@
               }, '汉典'),
               initialOpen
                 ? h('div', { key: 's', style: S.subtitle },
-                    '项目知识库 · 检索 / 审核 / 体检 / 版本 / 设置')
+                    '项目知识库 · 检索 / 审查 / 体检 / 版本 / 设置')
                 : null,
             ),
             h('div', { key: 'ac', style: S.headingActions },
@@ -826,16 +896,11 @@
           { ...TAB_META.overview, load: loadTabOverview, render: renderTabOverview },
           { ...TAB_META.kb, load: loadTabKb, render: renderTabKb },
           { ...TAB_META.review, load: loadTabReview, render: renderTabReview },
-          { ...TAB_META.proofread, load: loadTabProofread, render: renderTabProofread },
           { ...TAB_META.scan, load: loadTabScan, render: renderTabScan },
-          { ...TAB_META.look, render: renderTabLook },
-          { ...TAB_META.learn, load: loadTabLearn, render: renderTabLearn },
+          { ...TAB_META.look, load: loadTabLook, render: renderTabLook },
           { ...TAB_META.versions, load: loadTabVersions, render: renderTabVersions },
           { ...TAB_META.settings, load: loadTabSettings, render: renderTabSettings },
-          { ...TAB_META.transfer, render: renderTabTransfer },
-          { ...TAB_META.auto, render: renderTabAuto },
-          { ...TAB_META.mod, load: loadTabMod, render: renderTabMod },
-          { ...TAB_META.diag, load: loadTabDiag, render: renderTabDiag },
+          { ...TAB_META.tools, load: loadTabTools, render: renderTabTools },
         ]
         const tabs = open
           ? h(TabBar, {
@@ -868,8 +933,6 @@
         // ① 知识
         // @@PART:tab_kb
 
-        // ② 审核（含操作按钮 / diff / 冲突合并）
-        // @@PART:tab_review
 
         // ③ 体检（含三个补充子页签：增量 / 规则对照 / 界面域）
         // @@PART:tab_scan
@@ -897,7 +960,9 @@
         // @@PART:tab_overview
         // @@PART:tab_auto
         // @@PART:tab_mod
-        // @@PART:tab_proofread
+        // @@PART:tab_knowledge_review
+        // @@PART:tab_review
+        // @@PART:tab_tools
         // @@PART:tab_diag
 
         function renderFallback(): any {

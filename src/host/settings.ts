@@ -23,34 +23,11 @@ export const SCHEMA: Record<string, {
   max?: number
   desc: string
 }> = {
-  // ── 审核 ──
-  autoApprove: {
-    type: 'bool', def: 'false',
-    desc: '自动批准：仅对「update + 基线未变 + 差异不超阈值」的候选生效',
-  },
-  autoApproveMaxDiffLines: {
-    type: 'int', def: '10', min: 1, max: 200,
-    desc: '自动批准允许的最大差异行数',
-  },
-  autoApproveKinds: {
-    type: 'list', def: 'convention,issue',
-    desc: '允许自动批准的知识类型（逗号分隔）',
-  },
-  bulkApproveLimit: {
-    type: 'int', def: '50', min: 1, max: 500,
-    desc: '一次批量审批的条数上限',
-  },
-  reviewerName: { type: 'str', def: '', desc: '审核日志里记录的操作者名' },
-
   // ── 注入 ──
   injectEnabled: { type: 'bool', def: 'true', desc: '是否向 agent 系统提示注入知识摘要' },
   injectMaxChars: {
     type: 'int', def: '900', min: 200, max: 4000,
     desc: '注入摘要的字符上限',
-  },
-  injectMaxTitles: {
-    type: 'int', def: '6', min: 1, max: 20,
-    desc: '注入摘要里列几个标题',
   },
 
   // ── 体检 / 回流 / 增量 ──
@@ -61,10 +38,6 @@ export const SCHEMA: Record<string, {
   incrementalMaxNew: {
     type: 'int', def: '20', min: 1, max: 200,
     desc: '一次增量最多新建几条候选',
-  },
-  scanDetailLimit: {
-    type: 'int', def: '15', min: 1, max: 100,
-    desc: '体检报告每项发现列几条明细',
   },
 
   // ── 导入导出 ──
@@ -79,11 +52,6 @@ export const SCHEMA: Record<string, {
     type: 'int', def: '5', min: 1, max: 50,
     desc: '备份保留份数（create 后自动清理更旧的）',
   },
-  findingsKeepDays: {
-    type: 'int', def: '30', min: 0, max: 3650,
-    desc: '增量指纹里「已消失」记录保留天数（0=从不清理）',
-  },
-
 }
 
 /** 设置项名列表。 */
@@ -106,21 +74,13 @@ export function defaults(): Record<string, string> {
  * 「'false' 是真值」这类 bug。
  */
 export function read(db: Db): {
-  autoApprove: boolean
-  autoApproveMaxDiffLines: number
-  autoApproveKinds: string[]
-  bulkApproveLimit: number
-  reviewerName: string
   injectEnabled: boolean
   injectMaxChars: number
-  injectMaxTitles: number
   learnMinCount: number
   incrementalMaxNew: number
-  scanDetailLimit: number
   importMaxDocs: number
   importMaxBytes: number
   backupKeep: number
-  findingsKeepDays: number
 } {
   const raw = allSettings(db, defaults())
   const bool = (k: string): boolean => String(raw[k]).toLowerCase() === 'true'
@@ -133,26 +93,14 @@ export function read(db: Db): {
     if (meta?.max !== undefined) v = Math.min(meta.max, v)
     return v
   }
-  const list = (k: string): string[] =>
-    String(raw[k] ?? '').split(',').map((x) => x.trim()).filter(Boolean)
-  const str = (k: string): string => String(raw[k] ?? '')
-
   return {
-    autoApprove: bool('autoApprove'),
-    autoApproveMaxDiffLines: int('autoApproveMaxDiffLines'),
-    autoApproveKinds: list('autoApproveKinds'),
-    bulkApproveLimit: int('bulkApproveLimit'),
-    reviewerName: str('reviewerName'),
     injectEnabled: bool('injectEnabled'),
     injectMaxChars: int('injectMaxChars'),
-    injectMaxTitles: int('injectMaxTitles'),
     learnMinCount: int('learnMinCount'),
     incrementalMaxNew: int('incrementalMaxNew'),
-    scanDetailLimit: int('scanDetailLimit'),
     importMaxDocs: int('importMaxDocs'),
     importMaxBytes: int('importMaxBytes'),
     backupKeep: int('backupKeep'),
-    findingsKeepDays: int('findingsKeepDays'),
   }
 }
 

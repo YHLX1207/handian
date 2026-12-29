@@ -32,8 +32,8 @@ test('版本与变更页：版本历史 + 变更区块（记录基线 / 重置�
   assert.match(t, /判据是\*\*内容哈希\*\*/)
 })
 
-test('审核页：筛选（关键词 + 动作类型）、全选、每行勾选框', () => {
-  const t = fs.readFileSync(path.join(partsDir, 'tab_review.ts'), 'utf8')
+test('知识候选队列（审查页子视图）：筛选（关键词 + 动作类型）、全选、每行勾选框', () => {
+  const t = fs.readFileSync(path.join(partsDir, 'tab_knowledge_review.ts'), 'utf8')
   assert.match(t, /reviewQuery/); assert.match(t, /reviewKind/); assert.match(t, /reviewChecked/)
   assert.match(t, /全部动作/); assert.match(t, /取消全选|全选 \(/)
   assert.match(t, /type: 'checkbox'/)
@@ -42,6 +42,6 @@ test('审核页：筛选（关键词 + 动作类型）、全选、每行勾选�
 
 test('设置页：分组（审核/注入/体检与回流/导入导出与备份）+ 搜索', () => {
   const t = fs.readFileSync(path.join(partsDir, 'tab_settings.ts'), 'utf8')
-  for (const g of ['审核', '注入', '体检与回流', '导入导出与备份']) assert.ok(t.includes("'" + g + "'"), '应有分组 ' + g)
+  for (const g of ['注入', '体检与回流', '导入导出与备份']) assert.ok(t.includes("'" + g + "'"), '应有分组 ' + g)
   assert.match(t, /settingsQuery/); assert.match(t, /搜索设置项/); assert.match(t, /aria-expanded/)
 })

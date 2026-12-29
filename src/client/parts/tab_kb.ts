@@ -7,7 +7,7 @@
               h('div', { style: S.bar },
                 h('button', { className: 'hd-btn', style: S.btn, type: 'button', onClick: () => setEditMode(false) }, '← 取消'),
                 h('strong', null, '编辑：' + (doc.title || doc.slug)),
-                h('span', { style: S.pillMod }, '提交后会进审核队列'),
+                h('span', { style: S.pillMod }, '提交后会进审查队列'),
               ),
               h('input', {
                 id: 'hd-edit-title', name: 'title',
@@ -28,15 +28,15 @@
                 h('button', {
                   className: 'hd-btn',
                   style: S.btnOn, type: 'button',
-                  onClick: () => ask('提交为候选？不会直接改库，要去「审核」里批准才生效。',
+                  onClick: () => ask('提交为候选？不会直接改库，要去「审查」里批准才生效。',
                     () => void submitEdit()),
                 }, '提交为候选'),
                 h('span', { style: S.meta },
                   `原 ${(doc.body || '').length} 字符 → 新 ${editBody.length} 字符`),
               ),
               h('div', { style: S.meta },
-                '**不改库**：编辑内容会作为 update 候选进入审核队列，' +
-                '提交时服务端会算结构化差异，你可以在「审核」里并排看再决定。'),
+                '**不改库**：编辑内容会作为 update 候选进入审查队列，' +
+                '提交时服务端会算结构化差异，你可以在「审查」里并排看再决定。'),
             )
           } else if (doc) {
             content = h('div', { key: 'doc', style: { display: 'flex', flexDirection: 'column', gap: '6px' } },
@@ -147,7 +147,7 @@
                 // 新建知识（面板早先只能改已有文档，没法新建）
                 h('button', {
                   className: 'hd-btn', style: newMode ? S.btnOn : S.btn, type: 'button',
-                  title: '新建一条知识（走审核，批准后才落库）',
+                  title: '新建一条知识（走审查，批准后才落库）',
                   onClick: () => setNewMode(!newMode),
                 }, newMode ? '取消新建' : '新建知识'),
               ),
@@ -160,7 +160,7 @@
                */
               newMode
                 ? h('div', { style: { ...S.card, display: 'flex', flexDirection: 'column', gap: '6px' } },
-                    h('div', { style: S.meta }, '新建知识（提交后会进审核队列，批准才落库）'),
+                    h('div', { style: S.meta }, '新建知识（提交后会进审查队列，批准才落库）'),
                     h('input', {
                       id: 'hd-new-title', name: 'newTitle',
                       'aria-label': '新知识标题',

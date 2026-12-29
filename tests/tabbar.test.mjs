@@ -42,7 +42,7 @@ test('TabBar：role=tablist / tab，aria-selected 与 roving tabIndex 正确', a
   const mod = await loadModule()
   const calls = []
   const node = mod.__test.TabBar({
-    tabs: [{ id: 'kb', label: '知识' }, { id: 'review', label: '审核' }],
+    tabs: [{ id: 'kb', label: '知识' }, { id: 'review', label: '审查' }],
     active: 'kb',
     onSelect: (id) => calls.push(id),
     S: { tabBar: {}, tab: {}, tabOn: {} },
@@ -64,7 +64,7 @@ test('TabBar：方向键 / Home / End 切换，并阻止默认滚动', async () 
   const calls = []
   const prevent = []
   const node = mod.__test.TabBar({
-    tabs: [{ id: 'kb', label: '知识' }, { id: 'review', label: '审核' }, { id: 'scan', label: '体检' }],
+    tabs: [{ id: 'kb', label: '知识' }, { id: 'review', label: '审查' }, { id: 'scan', label: '体检' }],
     active: 'kb',
     onSelect: (id) => calls.push(id),
     S: { tabBar: {}, tab: {}, tabOn: {} },

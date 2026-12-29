@@ -25,9 +25,23 @@ export interface LookResult {
   en: string
   vanilla: Array<{ zh: string; en: string; count: number }>
   terms: Array<{ zh: string; domain: string }>
-  ours: Array<{ zh: string; count: number; files: string[]; exact: boolean }>
+  ours: Array<{ zh: string; count: number; files: string[]; exact: boolean; exampleEn?: string; ratio?: number }>
   verdict: string
   totalVanilla: number
+  /** 与这条英文相关、可能给出裁决/规范的知识条目（文档层证据）。 */
+  kb?: Array<{ slug: string; title: string; hits: string[]; snippet: string }>
+  /** 整句在 ref_paired 里没有精确命中时，按英文分词查到的部件级原版实证（如 Canteen → 水壶）。 */
+  components?: Array<{ token: string; zh: string; count: number }>
+  /** 被排除的自指文件（评审当前文件时不拿自己的译文当先例）。 */
+  excludedFiles?: string[]
+}
+
+const LOOK_STOP = new Set(['the', 'and', 'for', 'with', 'from', 'into', 'on', 'off', 'of', 'to', 'a', 'an', 'is', 'are', 'was', 'were', 'be', 'been', 'this', 'that', 'these', 'those', 'put', 'in', 'at', 'by', 'or', 'if', 'then', 'else', 'not', 'no', 'can', 'will', 'you', 'your', 'has', 'have', 'had'])
+
+/** 英文查询的内容词（小写、≥3 字符、去停用词；型号数字也保留）。 */
+function contentTokens(s: string): string[] {
+  const raw = s.toLowerCase().match(/[a-z0-9]+/g) ?? []
+  return [...new Set(raw.filter((w) => w.length >= 2 && !LOOK_STOP.has(w)))]
 }
 
 /** 双向子串匹配（与 query.py 的 `kw in en or kw in zh` 一致）。 */
@@ -42,6 +56,7 @@ function vanillaFor(p: Paths, kw: string, limit = 10): {
   rows: Array<{ zh: string; en: string; count: number }>
   total: number
   exactRows: Array<{ zh: string; count: number }>
+  tokenRows: Array<{ token: string; zh: string; count: number }>
 } {
   /**
    * **每条展示文本有长度上限**（2026-10-29 修）。
@@ -58,7 +73,9 @@ function vanillaFor(p: Paths, kw: string, limit = 10): {
     return [...t].length <= CAP ? t : [...t].slice(0, CAP).join('') + '…'
   }
   const f = path.join(p.kbRoot, '30_语料', 'ref_paired.jsonl')
-  if (!fs.existsSync(f)) return { rows: [], total: 0, exactRows: [] }
+  if (!fs.existsSync(f)) return { rows: [], total: 0, exactRows: [], tokenRows: [] }
+  const tokens = contentTokens(kw)
+  const tokenCount = new Map<string, number>()
   const byZh = new Map<string, { zh: string; en: string; count: number }>()
   const exactZh = new Map<string, number>()
   const kwLow = kw.trim().toLowerCase()
@@ -71,6 +88,12 @@ function vanillaFor(p: Paths, kw: string, limit = 10): {
     const en = row.en ?? row.EN ?? row.original
     const zh = row.zh ?? row.ZH ?? row.translation
     if (typeof en !== 'string' || typeof zh !== 'string') continue
+    // 部件级实证：整句精确里没有，但组成词的 exact 英文在语料里有对照
+    const enLower = en.trim().toLowerCase()
+    if (tokens.length > 1 && tokens.includes(enLower)) {
+      const k = enLower + '\u0000' + clip(zh)
+      tokenCount.set(k, (tokenCount.get(k) ?? 0) + 1)
+    }
     if (!hit(en, zh, kw)) continue
     total++
     const zhC = clip(zh)
@@ -85,7 +108,11 @@ function vanillaFor(p: Paths, kw: string, limit = 10): {
   const exactRows = [...exactZh.entries()]
     .map(([zh, count]) => ({ zh, count }))
     .sort((a, b) => b.count - a.count)
-  return { rows, total, exactRows }
+  const tokenRows = [...tokenCount.entries()].map(([k, count]) => {
+    const [token, zh] = k.split('\u0000')
+    return { token: token!, zh: zh!, count }
+  }).sort((a, b) => b.count - a.count).slice(0, 30)
+  return { rows, total, exactRows, tokenRows }
 }
 
 /**
@@ -156,15 +183,19 @@ function ratio(a: string, b: string): number {
 }
 
 /** 我们自己的译文：先精确，再模糊 ≥0.62。 */
-function oursFor(p: Paths, kw: string, limit = 10): Array<{
+function oursFor(p: Paths, kw: string, limit = 10, exclude?: string): { rows: Array<{
   zh: string; count: number; files: string[]; exact: boolean
-}> {
+}>; excluded: string[] } {
+  const skip = new Set<string>()
+  const root = projectRoot(p)
+  // exclude 可给绝对路径，也可给相对项目根的路径（如 待审查/新译/xxx.json）
+  if (exclude) skip.add(path.isAbsolute(exclude) ? path.resolve(exclude) : path.resolve(path.join(root, exclude)))
   // 注意：**不能**用 `dirname(p.kbRoot)` —— `kbRoot` 可被配到别处，
   // 那时推导会指错（实测：配到 ~/.dsh 后这里就找不到汉化成果）。
-  const root = projectRoot(p)
-  if (!fs.existsSync(root)) return []
+  if (!fs.existsSync(root)) return { rows: [], excluded: [] }
   const target = kw.trim()
   const targetL = target.toLowerCase()
+  const excluded: string[] = []
   const exactMap = new Map<string, { count: number; files: Set<string> }>()
   const fuzzy: Array<{ en: string; zh: string; ratio: number; file: string }> = []
 
@@ -173,6 +204,7 @@ function oursFor(p: Paths, kw: string, limit = 10): Array<{
       const full = path.join(dir, ent.name)
       if (ent.isDirectory()) { walk(full); continue }
       if (!ent.name.endsWith('.json')) continue
+      if (skip.has(path.resolve(full))) { excluded.push(ent.name); return }
       let obj: unknown
       try { obj = JSON.parse(fs.readFileSync(full, 'utf8')) } catch { continue }
       const visit = (o: unknown): void => {
@@ -180,19 +212,30 @@ function oursFor(p: Paths, kw: string, limit = 10): Array<{
         const rec = o as Record<string, unknown>
         if (typeof rec.OriginalText === 'string') {
           const en = rec.OriginalText.trim()
+          const enLower = en.toLowerCase()
           const zh = rec['Translated_zh-CN']
           if (typeof zh !== 'string' || !zh.trim()) return
-          if (en === target) {
+          if (enLower === targetL) {
             const cur = exactMap.get(zh) ?? { count: 0, files: new Set<string>() }
             cur.count++
             cur.files.add(ent.name)
             exactMap.set(zh, cur)
             return
           }
-          // 模糊：只在没有精确命中时才有意义，这里先收集
-          if (fuzzy.length < 400) {
-            const r = ratio(targetL, en.toLowerCase())
-            if (r >= 0.62) fuzzy.push({ en, zh: zh.trim(), ratio: r, file: ent.name })
+          // 模糊：只在没有精确命中时才有意义，这里先收集。
+          // ⚠ 不能只用整串字符相似度：`provider count` / `Raider vehicle chance`
+          // 与 `Raider Canteen` 的字符 LCS 都能到 0.62+，但语义毫不相干。
+          // 多词查询必须有**内容词交集**，且相似度够高（共享词只覆盖一半时要求 0.65），
+          // 单字查询保持原阈值。
+          if (fuzzy.length < 800) {
+            const candTokens = contentTokens(en)
+            const srcTokens = contentTokens(target)
+            let shared = 0
+            for (const w of srcTokens) if (candTokens.includes(w)) shared++
+            const tokenOk = srcTokens.length <= 1 || shared > 0
+            const threshold = srcTokens.length > 1 && shared <= Math.ceil(srcTokens.length / 2) ? 0.65 : 0.62
+            const r = ratio(targetL, enLower)
+            if (tokenOk && r >= threshold) fuzzy.push({ en, zh: zh.trim(), ratio: r, file: ent.name })
           }
           return
         }
@@ -208,31 +251,74 @@ function oursFor(p: Paths, kw: string, limit = 10): Array<{
   }
 
   if (exactMap.size) {
-    return [...exactMap.entries()]
+    return { rows: [...exactMap.entries()]
       .map(([zh, v]) => ({ zh, count: v.count, files: [...v.files].slice(0, 3), exact: true }))
       .sort((a, b) => b.count - a.count)
-      .slice(0, limit)
+      .slice(0, limit), excluded }
   }
-  // 模糊兜底：按相似度降序，按译法聚合
-  const byZh = new Map<string, { count: number; files: Set<string>; best: number }>()
+  // 模糊兜底：按相似度降序，按译法聚合（保留最相似的那条英文作示例）
+  const byZh = new Map<string, { count: number; files: Set<string>; best: number; exampleEn: string }>()
   for (const f of fuzzy.sort((a, b) => b.ratio - a.ratio).slice(0, 60)) {
-    const cur = byZh.get(f.zh) ?? { count: 0, files: new Set<string>(), best: f.ratio }
+    const cur = byZh.get(f.zh) ?? { count: 0, files: new Set<string>(), best: f.ratio, exampleEn: f.en }
     cur.count++
     cur.files.add(f.file)
-    cur.best = Math.max(cur.best, f.ratio)
+    if (f.ratio > cur.best) { cur.best = f.ratio; cur.exampleEn = f.en }
     byZh.set(f.zh, cur)
   }
-  return [...byZh.entries()]
-    .map(([zh, v]) => ({ zh, count: v.count, files: [...v.files].slice(0, 3), exact: false }))
-    .sort((a, b) => b.count - a.count)
-    .slice(0, limit)
+  return { rows: [...byZh.entries()]
+    .map(([zh, v]) => ({ zh, count: v.count, files: [...v.files].slice(0, 3), exact: false, exampleEn: v.exampleEn, ratio: v.best }))
+    .sort((a, b) => (b.ratio ?? 0) - (a.ratio ?? 0) || b.count - a.count)
+    .slice(0, limit), excluded }
 }
 
-/** 三源对照。 */
-export function look(p: Paths, kw: string): LookResult {
+/**
+ * 知识文档检索：按英文关键词（≥3 字符、去停用词）在 10_规范 / 50_知识 的标题与正文里找相关条目。
+ * 用于给「三源都没有」的查询补上规范/裁决层面的依据（如弹药容器统一格式）。
+ */
+function kbDocsFor(p: Paths, kw: string, limit = 4): Array<{ slug: string; title: string; hits: string[]; snippet: string }> {
+  const stop = new Set(['the', 'and', 'for', 'with', 'from', 'into', 'put', 'are', 'you', 'your', 'this', 'that', 'has', 'have', 'not'])
+  const tokens = [...new Set((kw.toLowerCase().match(/[a-z0-9]{3,}/g) ?? []).filter((t) => !stop.has(t)))]
+  if (!tokens.length) return []
+  const out: Array<{ slug: string; title: string; hits: string[]; snippet: string }> = []
+  const scanDir = (dir: string): void => {
+    if (!fs.existsSync(dir)) return
+    for (const name of fs.readdirSync(dir)) {
+      if (!name.endsWith('.md')) continue
+      const full = path.join(dir, name)
+      let text = ''
+      try { text = fs.readFileSync(full, 'utf8') } catch { continue }
+      const lower = text.toLowerCase()
+      const hits = tokens.filter((t) => lower.includes(t))
+      if (hits.length < 2) continue
+      const titleM = /^title:\s*(.+)$/m.exec(text)
+      const title = titleM ? titleM[1].trim() : name.replace(/\.md$/i, '')
+      // 摘要：第一条命中 token 附近的正文片段
+      let snippet = ''
+      const body = text.replace(/^---[\s\S]*?---\s*/, '')
+      for (const tok of hits) {
+        const i = body.toLowerCase().indexOf(tok)
+        if (i >= 0) { snippet = body.slice(Math.max(0, i - 40), i + 80).replace(/\s+/g, ' ').trim(); break }
+      }
+      out.push({ slug: name.replace(/\.md$/i, ''), title, hits, snippet })
+    }
+  }
+  scanDir(path.join(p.kbRoot, '50_知识'))
+  scanDir(path.join(p.kbRoot, '10_规范'))
+  return out.sort((a, b) => b.hits.length - a.hits.length).slice(0, limit)
+}
+
+/** 三源对照。`opts.excludeFile`：评审某文件时不把该文件自己的译文当先例。 */
+export function look(p: Paths, kw: string, opts: { excludeFile?: string } = {}): LookResult {
   const v = vanillaFor(p, kw)
   const terms = termsFor(p, kw)
-  const ours = oursFor(p, kw)
+  const oursAll = oursFor(p, kw, 10, opts.excludeFile)
+  const ours = oursAll.rows
+  const kb = kbDocsFor(p, kw)
+  // 多词查询：整句精确没命中时，给部件级原版对照（每个内容词自己的 exact 英文→中文）。单字查询不重复展示。
+  const srcTokens = contentTokens(kw)
+  const components = srcTokens.length > 1 && !v.exactRows.length
+    ? v.tokenRows.filter((r) => srcTokens.includes(r.token)).slice(0, 12)
+    : []
 
   let verdict: string
   if (v.exactRows.length) {
@@ -241,13 +327,22 @@ export function look(p: Paths, kw: string): LookResult {
     verdict = `原版没有精确词条「${kw}」；相关配对里最多的是「${v.rows[0]!.zh}」（${v.rows[0]!.count} 次，共 ${v.total} 条相关）—— 仅供参照，不能直接当译名依据`
   } else if (terms.length) {
     verdict = `术语库规定：${terms.map((t) => t.zh + (t.domain ? `(${t.domain})` : '')).join('、')}`
+  } else if (ours.length && ours[0]!.exact) {
+    verdict = `没有原版实证也没有术语规定，沿用我们以前的精确译法：${ours[0]!.zh}（${ours[0]!.count} 次）`
+  } else if (components.length) {
+    const head = components.slice(0, 4).map((c) => `${c.token} → ${c.zh}（${c.count}）`).join('；')
+    verdict = `整句无精确原版实证；但组成词在原版语料里有对照：${head} —— 可作词级参考，整句仍需按规范组合`
+    if (ours.length && ours[0]!.ratio && ours[0]!.ratio >= 0.7) verdict += `；我们以前的近似译法：${ours[0]!.zh}（与「${ours[0]!.exampleEn}」相似 ${Math.round(ours[0]!.ratio * 100)}%）`
+    else if (kb.length) verdict += `；相关规范/裁决：${kb.slice(0, 2).map((k) => k.title).join('；')}`
+  } else if (kb.length) {
+    verdict = `三源无直接依据（原版 / 术语 / 精确旧译均未命中）；相关规范/裁决：${kb.slice(0, 2).map((k) => k.title).join('；')}（详见下方「相关知识」）`
+    if (ours.length) verdict += `；相似旧译仅供参考：${ours[0]!.zh}（模糊，${ours[0]!.count} 次）`
   } else if (ours.length) {
-    const kind = ours[0]!.exact ? '精确' : '模糊'
-    verdict = `没有原版实证也没有术语规定，沿用我们以前的${kind}译法：${ours[0]!.zh}（${ours[0]!.count} 次）`
+    verdict = `没有原版实证也没有术语规定，沿用我们以前的模糊译法：${ours[0]!.zh}（${ours[0]!.count} 次）—— 相似匹配，仅供参照`
   } else {
     verdict = '三源都没有依据 —— 按规范推理，并把结论写进模组档案或术语库'
   }
-  return { en: kw, vanilla: v.rows, terms, ours, verdict, totalVanilla: v.total }
+  return { en: kw, vanilla: v.rows, terms, ours, verdict, totalVanilla: v.total, kb, components, excludedFiles: oursAll.excluded }
 }
 
 /** 渲染文本。 */
@@ -257,6 +352,10 @@ export function renderLook(r: LookResult): string {
   if (r.vanilla.length) {
     for (const v of r.vanilla) L.push(`  ${v.zh}　×${v.count}　例：${v.en}`)
   } else L.push('  （原版配对语料里没有这个词）')
+  if (r.components && r.components.length) {
+    L.push('  ### 组成词的原版对照（词级参考，不是整句译法）')
+    for (const c of r.components) L.push(`  ${c.token} → ${c.zh}　×${c.count}`)
+  }
   L.push('')
   L.push('## 术语库规定')
   if (r.terms.length) for (const t of r.terms) L.push(`  ${t.zh}${t.domain ? `　[${t.domain}]` : ''}`)
@@ -265,10 +364,20 @@ export function renderLook(r: LookResult): string {
   L.push('## 我们以前的译法')
   if (r.ours.length) {
     for (const o of r.ours) {
-      L.push(`  ${o.zh}　×${o.count}　${o.exact ? '精确' : '模糊'}　${o.files.join(', ')}`)
+      const sim = !o.exact && o.ratio ? `　相似 ${Math.round(o.ratio * 100)}%` : ''
+      const ex = !o.exact && o.exampleEn ? `　对应英文：${o.exampleEn}` : ''
+      L.push(`  ${o.zh}　×${o.count}　${o.exact ? '精确' : '模糊'}${sim}${ex}　${o.files.join(', ')}`)
     }
   } else L.push('  （没译过）')
   L.push('')
+  if (r.kb && r.kb.length) {
+    L.push('## 相关知识（规范 / 裁决）')
+    for (const k of r.kb) {
+      L.push(`  《${k.title}》　命中：${k.hits.join(', ')}`)
+      if (k.snippet) L.push(`    ${k.snippet}`)
+    }
+    L.push('')
+  }
   L.push(`**结论**：${r.verdict}`)
   return L.join('\n')
 }

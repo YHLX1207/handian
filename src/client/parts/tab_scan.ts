@@ -36,7 +36,7 @@
                 }, '预演（不建候选）'),
                 h('button', {
                   className: 'hd-btn', style: S.btnOn, type: 'button',
-                  onClick: () => ask('真跑增量体检？\n\n只把**新出现**的问题写进审核队列（老问题不重复塞）。',
+                  onClick: () => ask('真跑增量体检？\n\n只把**新出现**的问题写进审查队列（老问题不重复塞）。',
                     () => void loadIncr(false)),
                 }, '真跑'),
                 r.dryRun !== undefined

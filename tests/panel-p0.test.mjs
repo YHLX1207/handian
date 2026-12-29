@@ -209,6 +209,8 @@ test('体检 → 增量：有「重置指纹」按钮，点击发 reset', async 
 test('导入导出：有「按磁盘导入」与单篇导出输入框', () => {
   const p = mount()
   let tree = p.render()
+  click(tree, '设置')
+  tree = p.render()
   click(tree, '导入导出')
   tree = p.render()
   assert.ok(findButton(tree, '按磁盘导入'), '应有按磁盘导入按钮')

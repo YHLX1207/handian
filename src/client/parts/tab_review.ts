@@ -1,318 +1,222 @@
-        function loadTabReview(): void { void loadReview(reviewStatus) }
+/**
+ * 标签页 · 审查（译文审查，基于真实工作流）。
+ *
+ * 实际工作流：待审查/新译（待审查的译文）→ 审 → 待上传。
+ * 本页按这个流程设计：
+ *   · 顶部：待审查文件列表（自动加载，带 check.py 结果 / 条目数 / 已译），点一个进入审查
+ *   · 审查一个文件时：
+ *       - 顶部摘要：条目 / 已译 / 空译 / check.py 结果（error / warn）/ 是否有已上传同名
+ *       - 筛选 chips：全部 / 有问题（error+warn+空译）/ 仅 warn / 仅空译 / 型号保留 / 无中文 / 与已上传不同
+ *       - 逐条列表：key + 领域 + 英文 + 当前译文 + 标记 + 规则命中说明；
+ *         可以直接改译文（只改有变化的）
+ *       - 底部：保存修改（写回待审查文件并复检）、复检、审查通过 → 待上传（保存 → check.py → 移动）
+ *   · 子视图：译文审查（默认）/ 知识候选队列（tab_review.ts）/ 术语对照
+ */
+        function loadTabReview(): void {
+          // 保留当前打开的文件（切走再切回不丢）；只刷新待审查清单
+          void loadAuditList()
+        }
         function renderTabReview(): any {
-          if (!review) return renderFallback()
           let content: any = null
-          const c = review.counts || {}
-          const statusBtns = ['pending', 'conflict', 'approved', 'rejected'].map((s) =>
-            h('button', {
-              key: s, type: 'button',
-              style: reviewStatus === s ? S.btnOn : S.btn,
-              onClick: () => { setDiffId(''); setDiffData(null); void loadReview(s) },
-            }, ({ pending: '待审', conflict: '冲突', approved: '已批', rejected: '已拒' } as any)[s] +
-               ' ' + (c[s] ?? 0)))
+          const sub = (id: string, label: string): any => h('button', {
+            key: id, className: 'hd-btn', type: 'button',
+            style: auditTab === id ? S.btnOn : S.btn,
+            onClick: () => { setAuditTab(id); if (id === 'knowledge') loadKnowledgeReview() },
+          }, label)
+          const subBar = h('div', { style: S.bar },
+            sub('translation', '译文审查'),
+            sub('knowledge', '知识候选队列'),
+          )
+          if (auditTab === 'knowledge') {
+            return h('div', { key: 'rvwrap', style: { display: 'flex', flexDirection: 'column', gap: '6px' } },
+              subBar, renderKnowledgeReview())
+          }
 
-          const proposalsAll: Proposal[] = review.proposals || []
-          // 筛选：动作类型 + 关键词（目标 slug / 标题 / 来源 / 理由）
-          const q = reviewQuery.trim().toLowerCase()
-          const proposals: Proposal[] = proposalsAll.filter((p) => {
-            if (reviewKind !== 'all' && p.action !== reviewKind) return false
-            if (!q) return true
-            const hay = [p.targetSlug, p.payload?.title, p.origin, p.reason].join(' ').toLowerCase()
-            return hay.includes(q)
-          })
-          const pendingIds = proposals.filter((p) => p.status === 'pending').map((p) => p.id)
-          const checked = reviewChecked.filter((id) => pendingIds.includes(id))
-          const allChecked = pendingIds.length > 0 && checked.length === pendingIds.length
+          const FLAG_LABELS: Record<string, string> = {
+            error: 'check error', warn: 'check warn', empty: '空译', sameEn: '与英文相同', noCJK: '无中文',
+            diffUploaded: '与已上传不同', diffBase: '与基准不同',
+          }
+          const FLAG_ORDER = ['error', 'warn', 'empty', 'sameEn', 'noCJK', 'diffUploaded']
 
-          // 有 diff 在看 → 显示对比 + 操作
-          if (diffData) {
-            const isConflict = String(diffData?.proposal?.status ?? '') === 'conflict'
-            content = h('div', { key: 'df', style: { display: 'flex', flexDirection: 'column', gap: '6px' } },
-              h('div', { style: S.bar },
-                h('button', {
-                  className: 'hd-btn',
-                  style: S.btn, type: 'button',
-                  onClick: () => { setDiffId(''); setDiffData(null) },
-                }, '← 返回'),
-                h('strong', null, String(diffData?.proposed?.title || diffData?.current?.title || '候选对比')),
-                h('button', {
-                  className: 'hd-btn',
-                  style: diffMode === 'split' ? S.btnOn : S.btn, type: 'button',
-                  onClick: () => setDiffMode('split'),
-                }, '并排'),
-                h('button', {
-                  className: 'hd-btn',
-                  style: diffMode === 'unified' ? S.btnOn : S.btn, type: 'button',
-                  onClick: () => setDiffMode('unified'),
-                }, '统一'),
-                isConflict
-                  ? h('span', { style: S.pillDel }, '冲突：目标已被改动')
-                  : null,
-              ),
-              DiffView({ diff: diffData.diff, mode: diffMode, S }),
-              isConflict
-                ? h('div', { style: S.card },
-                    // ── 逐行挑选 ──────────────────────────────────
-                    (() => {
-                      const total = countChangeRows(diffData.diff)
-                      if (!total) {
-                        return h('div', { style: S.meta }, '两边内容完全相同，直接合并即可。')
-                      }
-                      if (hasFold(diffData.diff)) {
-                        return h('div', { style: S.err },
-                          '差异里有折叠块，拼不回完整正文 —— 请用「用当前/用候选」整体取一边。')
-                      }
-                      const rows: any[] = []
-                      let idx = 0
-                      for (const hunk of (diffData.diff?.hunks ?? [])) {
-                        if (hunk.type === 'change') {
-                          for (const r of (hunk.rows ?? [])) {
-                            const i = idx++
-                            const pick = mergePicks[i] ?? 'left'
-                            const sideBtn = (side: 'left' | 'right', label: string): any =>
-                              h('button', {
-                                key: side,
-                                style: pick === side ? S.btnOn : S.btn,
-                                type: 'button',
-                                onClick: () => setMergePicks({ ...mergePicks, [i]: side }),
-                              }, label)
-                            rows.push(h('div', { key: 'pk' + i, style: S.card },
-                              h('div', { style: S.bar },
-                                h('span', { style: S.meta }, `#${i + 1}`),
-                                sideBtn('left', '取当前'),
-                                sideBtn('right', '取候选'),
-                              ),
-                              h('div', {
-                                style: pick === 'right' ? S.diffAdd : S.diffDel,
-                              }, (pick === 'right' ? r.right : r.left) ?? '（无）'),
-                            ))
-                          }
-                        }
-                      }
-                      const built = buildMerged(diffData.diff, mergePicks, 'left')
-                      return h('div', { style: { display: 'flex', flexDirection: 'column', gap: '5px' } },
-                        h('div', { style: S.bar },
-                          h('strong', null, `逐行挑选（${total} 行可挑）`),
-                          h('button', {
-                            className: 'hd-btn',
-                            style: S.btn, type: 'button',
-                            onClick: () => {
-                              const all: Record<number, 'left' | 'right'> = {}
-                              for (let i = 0; i < total; i++) all[i] = 'left'
-                              setMergePicks(all)
-                            },
-                          }, '全取当前'),
-                          h('button', {
-                            className: 'hd-btn',
-                            style: S.btn, type: 'button',
-                            onClick: () => {
-                              const all: Record<number, 'left' | 'right'> = {}
-                              for (let i = 0; i < total; i++) all[i] = 'right'
-                              setMergePicks(all)
-                            },
-                          }, '全取候选'),
-                          h('button', {
-                            className: 'hd-btn',
-                            style: S.btnOn, type: 'button',
-                            onClick: () => {
-                              if (built.text === null) { pushToast(built.why || '拼装失败', 'error'); return }
-                              setMergeBody(built.text)
-                              pushToast('已按选择生成合并正文，可在下面继续手改')
-                            },
-                          }, '按选择生成'),
-                        ),
-                        h('div', { style: S.meta },
-                          `默认「取当前」；已生成内容有 ${built.text === null ? '—' : built.text.split('\n').length} 行`),
-                        h('div', { style: { ...S.list, maxHeight: '260px' } }, rows),
-                      )
-                    })(),
-
-                    h('div', { style: { ...S.meta, marginTop: '6px' } },
-                      '也可直接手改下面的正文。**不能留空**。'),
-                    h('textarea', {
-                      id: 'hd-merge-body', name: 'mergeBody',
-                      'aria-label': '合并后的正文（不能留空）',
-                      className: 'hd-field',
-                      style: { ...S.textarea, minHeight: '160px' }, value: mergeBody,
-                      onChange: (e: any) => setMergeBody(e.target.value),
-                    }),
-                    h('div', { style: S.bar },
-                      h('span', { style: S.meta }, '三种处理方式：'),
-                      h('button', {
-                        className: 'hd-btn',
-                        style: S.btn, type: 'button',
-                        onClick: () => ask(
-                          '确认保留当前内容？候选会被结为「拒绝」，但日志会记下这是**处理过**的决定。',
-                          () => void doResolve('keep_current')),
-                      }, '保留当前'),
-                      h('button', {
-                        className: 'hd-btn',
-                        style: S.btn, type: 'button',
-                        onClick: () => ask(
-                          '整体采用候选？当前内容会被候选正文覆盖。',
-                          () => void doResolve('use_proposed')),
-                      }, '采用候选'),
-                      h('button', {
-                        className: 'hd-btn',
-                        style: S.btnOn, type: 'button',
-                        onClick: () => {
-                          if (!mergeBody.trim()) { pushToast('合并正文不能为空', 'error'); return }
-                          void doResolve('merge')
-                        },
-                      }, '按上面的正文合并'),
-                    ),
-                    h('div', { style: S.bar },
-                      h('button', {
-                        className: 'hd-btn',
-                        style: S.btn, type: 'button',
-                        onClick: () => setMergeBody(String(diffData?.current?.body ?? '')),
-                      }, '正文填当前'),
-                      h('button', {
-                        className: 'hd-btn',
-                        style: S.btn, type: 'button',
-                        onClick: () => setMergeBody(String(diffData?.proposed?.body ?? '')),
-                      }, '正文填候选'),
-                    ),
-                  )
-                : h('div', { style: S.bar },
-                    h('button', {
-                      className: 'hd-btn',
-                      style: S.btnOn, type: 'button',
-                      onClick: () => ask('批准这条候选？会写入知识库。', () => void doReview(diffId, 'approve')),
-                    }, '批准'),
-                    h('button', {
-                      className: 'hd-btn',
-                      style: S.btnDanger, type: 'button',
-                      onClick: () => ask('拒绝这条候选？', () => void doReview(diffId, 'reject')),
-                    }, '拒绝'),
-                  ),
-            )
-          } else {
-            content = h('div', { key: 'rv', style: { display: 'flex', flexDirection: 'column', gap: '5px' } },
-              h('div', { style: S.bar }, statusBtns),
-              h('div', { style: S.bar },
-                h('input', {
-                  id: 'hd-review-q', name: 'reviewQuery',
-                  'aria-label': '筛选候选（标题 / 目标 / 来源 / 理由）',
-                  className: 'hd-field',
-                  style: { ...S.input, flex: '0 1 240px' },
-                  placeholder: '筛选候选（标题 / 目标 / 来源 / 理由）',
-                  value: reviewQuery,
-                  onChange: (e: any) => setReviewQuery(e.target.value),
-                }),
-                h('select', {
-                  id: 'hd-review-kind', name: 'reviewKind',
-                  'aria-label': '按动作类型筛选',
-                  className: 'hd-field', style: S.input,
-                  value: reviewKind,
-                  onChange: (e: any) => setReviewKind(e.target.value),
-                },
-                  h('option', { value: 'all' }, '全部动作'),
-                  h('option', { value: 'create' }, 'create'),
-                  h('option', { value: 'update' }, 'update'),
-                  h('option', { value: 'delete' }, 'delete'),
+          // ── 列表态：待审查文件 ──
+          if (!auditFile) {
+            const files = auditList || []
+            const bad = files.filter((f) => f.check && f.check.summary.error > 0).length
+            const warn = files.filter((f) => f.check && f.check.summary.warn > 0).length
+            return h('div', { key: 'rvwrap', style: { display: 'flex', flexDirection: 'column', gap: '6px' } },
+              subBar,
+              h('div', { style: S.card },
+                h('div', { style: S.bar },
+                  h('strong', null, '待审查文件'),
+                  h('button', { className: 'hd-btn', style: S.btn, type: 'button', onClick: () => void loadAuditList() }, '刷新'),
+                  h('span', { style: S.meta },
+                    auditList
+                      ? `共 ${files.length} 个文件　${bad} 个有 error　${warn} 个有 warn`
+                      : '正在读取待审查文件…'),
                 ),
-                h('span', { style: S.meta }, `显示 ${proposals.length} / ${proposalsAll.length} 条`),
-              ),
-              pendingIds.length > 1
-                ? h('div', { style: S.bar },
-                    h('button', {
-                      className: 'hd-btn', style: S.btn, type: 'button',
-                      onClick: () => setReviewChecked(allChecked ? [] : pendingIds),
-                    }, allChecked ? '取消全选' : `全选 (${pendingIds.length})`),
-                    h('button', {
-                      className: 'hd-btn',
-                      style: S.btnOn, type: 'button',
-                      onClick: () => {
-                        const ids = checked.length ? checked : pendingIds
-                        ask(`批量批准这 ${ids.length} 条？`, () => void doBulk(ids, 'approve'))
-                      },
-                    }, `批准 (${checked.length || pendingIds.length})`),
-                    h('button', {
-                      className: 'hd-btn',
-                      style: S.btnDanger, type: 'button',
-                      onClick: () => {
-                        const ids = checked.length ? checked : pendingIds
-                        ask(`批量拒绝这 ${ids.length} 条？`, () => void doBulk(ids, 'reject'))
-                      },
-                    }, `拒绝 (${checked.length || pendingIds.length})`),
-                  )
-                : null,
-              h('div', { className: 'hd-scroll', style: S.list },
-                proposals.length
-                  ? proposals.slice(0, pageReview.shown).map((p) => h('div', { key: p.id, className: 'hd-row', style: S.row },
-                      h('div', {
-                        style: { display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' },
-                      },
-                        p.status === 'pending'
-                          ? h('input', {
-                              type: 'checkbox', 'aria-label': '选择候选 ' + p.id,
-                              checked: checked.includes(p.id),
-                              onChange: (e: any) => setReviewChecked(
-                                e.target.checked
-                                  ? [...reviewChecked, p.id]
-                                  : reviewChecked.filter((x: string) => x !== p.id),
-                              ),
-                            })
-                          : null,
-                        h('span', { style: S.pill }, p.action),
-                        h('strong', null, String(p.payload?.title || p.targetSlug || '(无标题)')),
-                        p.status === 'conflict'
-                          ? h('span', { style: S.pillDel }, '冲突')
-                          : null,
-                      ),
-                      h('div', { style: S.meta }, p.origin + (p.reason ? ' · ' + p.reason : '')),
-                      h('div', { style: S.bar },
-                        h('button', {
-                          className: 'hd-btn',
-                          style: S.btn, type: 'button',
-                          onClick: () => void loadDiff(p.id),
-                        }, '看差异'),
-                        p.status === 'pending'
-                          ? h('button', {
-                              className: 'hd-btn',
-                              style: S.btnOn, type: 'button',
-                              onClick: () => ask('批准这条候选？', () => void doReview(p.id, 'approve')),
-                            }, '批准')
-                          : null,
-                        p.status === 'pending'
-                          ? h('button', {
-                              className: 'hd-btn',
-                              style: S.btnDanger, type: 'button',
-                              onClick: () => ask('拒绝这条候选？', () => void doReview(p.id, 'reject')),
-                            }, '拒绝')
-                          : null,
-                        /**
-                         * 撤销拒绝（误点「拒绝」后的救法）。
-                         *
-                         * 补的是**没有任何回退入口**：`approve()` 拒非 `pending`
-                         * 状态，也没有别的 API 能回 pending —— 误拒后只能重提一个
-                         * 新候选（留下两条并存）或直接改库。
-                         */
-                        (p.status === 'rejected' || p.status === 'conflict')
-                          ? h('button', {
-                              className: 'hd-btn',
-                              style: S.btn, type: 'button',
-                              title: '退回待审，重新进入审核队列',
-                              onClick: () => ask(
-                                '把这条退回待审？\n\n' +
-                                '它会重新出现在「待审」队列里，可以再决定批准还是拒绝。\n' +
-                                '原来的「已拒」记录会保留在审核日志里（只追加，不抹掉历史）。',
-                                () => void doReview(p.id, 'unreject')),
-                            }, '撤销拒绝')
-                          : null,
-                      ),
-                    ))
-                  : h('div', { style: S.empty }, '这一栏没有候选。体检与增量会往这里产出。'),
-                // 分页条：服务端 limit=500，超过就靠它；同时把「页签计数 vs 实际拿到」的差说清楚
-                proposals.length > 20 ? pagerBar(S, pageReview) : null,
-                (c[reviewStatus] ?? 0) > proposals.length
-                  ? h('div', { style: S.meta },
-                      `⚠️ 本栏共 ${c[reviewStatus]} 条，本次只取到 ${proposals.length} 条` +
-                      `（服务端单次上限 500）。剩余的请先处理已取到的，或按需缩小范围。`)
-                  : null,
+                h('div', { style: S.meta }, '审查通过后自动进入 待上传（check.py 0 error 才放行）。'),
+                auditList
+                  ? (files.length
+                    ? h('div', { className: 'hd-scroll', style: { ...S.list, maxHeight: '420px' } },
+                        files.map((f: any) => h('div', { key: f.file, className: 'hd-row hd-clickable', style: S.card, role: 'button', tabIndex: 0,
+                          onClick: () => void openAuditFile(f.file),
+                          onKeyDown: (e: any) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); void openAuditFile(f.file) } } },
+                          h('div', { style: S.bar },
+                            h('span', { style: S.pillMod }, f.lane),
+                            h('strong', null, f.name),
+                            f.check
+                              ? h('span', { style: f.check.summary.error > 0 ? S.pillDel : (f.check.summary.warn > 0 ? S.pillMod : S.pillAdd) },
+                                  f.check.summary.error > 0 ? `check error ${f.check.summary.error}` : (f.check.summary.warn > 0 ? `check warn ${f.check.summary.warn}` : 'check 通过'))
+                              : h('span', { style: S.pill }, '未检查'),
+                            f.hasUploaded ? h('span', { style: S.pill }, '已上传有同名') : null,
+                          ),
+                          h('div', { style: S.meta },
+                            `${f.entries} 条　已译 ${f.filled}　空译 ${f.empty}　${(f.size / 1024).toFixed(0)} KB　更新 ${String(f.at).slice(0, 19).replace('T', ' ')}`),
+                          h('div', { style: { display: 'flex', gap: '4px', flexWrap: 'wrap' } },
+                            f.check?.results?.length
+                              ? f.check.results.map((r: any) => h('span', { key: r.id, style: S.pillMod }, `${r.id} ${r.level || ''}`))
+                              : null,
+                          ),
+                        )))
+                    : h('div', { style: S.empty }, '待审查（新译 / 回流）里没有 JSON 文件。'))
+                  : Skeleton(S, 3, '正在读取待审查文件'),
               ),
             )
           }
+
+          // ── 审查态：单文件 ──
+          // /api/audit 返回 { ok, file:{name,lane,entries,filled,empty,hasUploaded,...}, entries:[...], check }
+          const meta = auditInfo?.file || {}
+          const entries: any[] = Array.isArray(auditInfo?.entries) ? auditInfo.entries : []
+          const check = auditInfo?.check || null
+          const counts = check?.summary || { error: 0, warn: 0, info: 0 }
+          const edits = auditEdits || {}
+          const flag = auditFilter || 'all'
+          const matchFlag = (e: any): boolean => {
+            if (flag === 'all') return true
+            if (flag === 'issue') return e.flags.includes('error') || e.flags.includes('warn') || e.flags.includes('empty')
+            if (flag === 'check') return e.flags.includes('error') || e.flags.includes('warn')
+            if (flag === 'warn') return e.flags.includes('warn')
+            if (flag === 'empty') return e.flags.includes('empty')
+            if (flag === 'sameEn') return e.flags.includes('sameEn')
+            if (flag === 'noCJK') return e.flags.includes('noCJK')
+            if (flag === 'diffUploaded') return e.flags.includes('diffUploaded')
+            if (flag === 'diffBase') return e.flags.includes('diffBase')
+            return true
+          }
+          const shown = entries.filter(matchFlag)
+          const dirtyCount = Object.keys(edits).length
+          const fcount = (fn: (e: any) => boolean): number => entries.filter(fn).length
+
+          const rowView = (e: any, i: number): any => {
+            const id = e.key
+            const cur = edits[id] !== undefined ? edits[id] : e.zh
+            return h('div', { key: 'e' + i, style: S.card },
+              h('div', { style: S.bar },
+                h('span', { style: S.pill }, e.domain || '?'),
+                h('code', { style: S.mdCode }, id),
+                ...e.flags.map((f: string) => h('span', {
+                  key: f,
+                  style: f === 'error' ? S.pillDel : (f === 'warn' || f === 'sameEn' ? S.pillMod : S.pill),
+                }, FLAG_LABELS[f] || f)),
+              ),
+              h('div', { style: { ...S.meta, whiteSpace: 'pre-wrap' } }, e.en || ''),
+              (e.flags.includes('diffBase') && (e.baseZh !== undefined || e.baseEn !== undefined))
+                ? h('div', { style: { ...S.meta, whiteSpace: 'pre-wrap' } },
+                    `基准：${e.baseEn !== undefined ? e.baseEn : '（无此 key）'} → ${e.baseZh !== undefined && e.baseZh !== '' ? e.baseZh : '（空）'}`)
+                : null,
+              h('div', { style: S.bar },
+                h('input', {
+                  className: 'hd-field', style: { ...S.input, flex: '1 1 360px' },
+                  'aria-label': '译文（key ' + id + '）',
+                  value: cur,
+                  onChange: (ev: any) => setAuditEdits({ ...auditEdits, [id]: ev.target.value }),
+                }),
+                edits[id] !== undefined
+                  ? h('button', { className: 'hd-btn', style: S.btn, type: 'button', onClick: () => { const n = { ...auditEdits }; delete n[id]; setAuditEdits(n) } }, '还原')
+                  : null,
+                h('button', {
+                  className: 'hd-btn', style: S.btn, type: 'button',
+                  onClick: () => void lookForDiff(id, e.en, auditFile || auditInfo?.file?.file || undefined),
+                }, '查三源'),
+              ),
+              e.issues && e.issues.length
+                ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: '2px' } },
+                    ...e.issues.map((it: any, j: number) => h('div', { key: 'i' + j, style: S.meta },
+                      `[${it.rule}${it.level ? ' ' + it.level : ''}] ${it.msg || ''}`)))
+                : null,
+              modDiffLook && modDiffLook.id === id
+                ? h('div', { className: 'hd-scroll', style: { ...S.body, maxHeight: '200px' } },
+                    renderMarkdown(String(modDiffLook.res?.text || modDiffLook.res?.verdict || ''), S, 'look'))
+                : null,
+            )
+          }
+
+          const chip = (id: string, label: string, n: number, on: boolean): any => h('button', {
+            key: id, className: 'hd-btn', type: 'button',
+            style: on ? S.btnOn : S.btn,
+            onClick: () => setAuditFilter(id),
+          }, `${label} ${n}`)
+
+          content = h('div', { key: 'rvwrap', style: { display: 'flex', flexDirection: 'column', gap: '6px' } },
+            subBar,
+            h('div', { style: S.card },
+              h('div', { style: S.bar },
+                h('button', { className: 'hd-btn', style: S.btn, type: 'button', onClick: () => { setAuditFile(null); setAuditEdits({}); void loadAuditList() } }, '← 返回列表'),
+                h('strong', null, meta.name || auditFile),
+                h('span', { style: S.pill }, meta.lane || ''),
+                h('span', { style: S.pillAdd }, `条目 ${meta.entries ?? entries.length}`),
+                meta.empty ? h('span', { style: S.pillMod }, `空译 ${meta.empty}`) : null,
+                check
+                  ? h('span', { style: counts.error > 0 ? S.pillDel : (counts.warn > 0 ? S.pillMod : S.pillAdd) },
+                      counts.error > 0 ? `check error ${counts.error}` : (counts.warn > 0 ? `check warn ${counts.warn}` : 'check 通过'))
+                  : h('span', { style: S.pill }, '未检查'),
+                meta.hasUploaded ? h('span', { style: S.pill }, '已上传有同名') : null,
+                meta.baseline ? h('span', { style: S.pill }, '对比基准：' + meta.baseline) : null,
+                dirtyCount ? h('span', { style: S.pillMod }, `已改 ${dirtyCount} 条`) : null,
+              ),
+              h('div', { style: S.bar },
+                chip('all', '全部', entries.length, flag === 'all'),
+                chip('issue', '有问题', fcount((e: any) => e.flags.includes('error') || e.flags.includes('warn') || e.flags.includes('empty')), flag === 'issue'),
+                chip('warn', 'warn', fcount((e: any) => e.flags.includes('warn')), flag === 'warn'),
+                chip('empty', '空译', fcount((e: any) => e.flags.includes('empty')), flag === 'empty'),
+                chip('sameEn', '与英文相同', fcount((e: any) => e.flags.includes('sameEn')), flag === 'sameEn'),
+                chip('noCJK', '无中文', fcount((e: any) => e.flags.includes('noCJK')), flag === 'noCJK'),
+                chip('diffUploaded', '与已上传不同', fcount((e: any) => e.flags.includes('diffUploaded')), flag === 'diffUploaded'),
+                chip('diffBase', '仅对比差异项', fcount((e: any) => e.flags.includes('diffBase')), flag === 'diffBase'),
+              ),
+              check && check.results && check.results.length
+                ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: '2px' } },
+                    ...check.results.map((r: any) => h('div', { key: r.id, style: S.meta },
+                      `[${r.id} ${r.level || ''}] ${r.name || ''}　命中 ${(r.hits || []).length} 条`)))
+                : null,
+              h('div', { style: S.bar },
+                h('button', {
+                  className: 'hd-btn', style: S.btn, type: 'button',
+                  onClick: () => { setAuditFile(auditFile); void openAuditFile(auditFile, true) },
+                }, '重新读取'),
+                h('button', {
+                  className: 'hd-btn', style: dirtyCount ? S.btnOn : S.btn, type: 'button',
+                  disabled: !dirtyCount,
+                  onClick: () => void saveAuditCurrent(),
+                }, `保存修改${dirtyCount ? '（' + dirtyCount + '）' : ''}`),
+                h('button', {
+                  className: 'hd-btn', style: S.btnOn, type: 'button',
+                  onClick: () => {
+                    const n = dirtyCount
+                    ask(`审查通过「${meta.name || auditFile}」？\n\n${n ? `会先保存 ${n} 条修改，` : ''}再跑 check.py：0 error 才移入 待上传；不过就留在待审查、不写盘。`,
+                      () => void passAuditCurrent())
+                  },
+                }, '审查通过 → 待上传'),
+              ),
+            ),
+            shown.length
+              ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: '4px' } },
+                  ...shown.slice(0, 400).map(rowView),
+                  shown.length > 400 ? h('div', { style: S.meta }, `… 另有 ${shown.length - 400} 条未显示（用筛选缩小范围）`) : null)
+              : h('div', { style: S.empty }, '当前筛选下没有条目。'),
+            h('div', { style: S.meta },
+              `共 ${entries.length} 条　显示 ${shown.length} 条` + (dirtyCount ? `　已改 ${dirtyCount} 条（保存后写回文件并复检）` : '')),
+          )
           return content
         }

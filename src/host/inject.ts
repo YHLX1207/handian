@@ -150,7 +150,7 @@ export function buildDigest(input: DigestInput): string {
   let cfg: { injectEnabled: boolean; injectMaxTitles: number; injectMaxChars: number }
   try {
     const s = readSettings(db)
-    cfg = { injectEnabled: s.injectEnabled, injectMaxTitles: s.injectMaxTitles, injectMaxChars: s.injectMaxChars }
+    cfg = { injectEnabled: s.injectEnabled, injectMaxTitles: 6, injectMaxChars: s.injectMaxChars }
   } catch {
     cfg = { injectEnabled: true, injectMaxTitles: 6, injectMaxChars: CONTEXT_MAX_CHARS }
   }

@@ -93,19 +93,23 @@ test('stage/promote：目标同名不同内容 → 拒绝覆盖', () => {
   } finally { c.cleanup() }
 })
 
-test('moddiff/pairs：自动发现同名旧/新文件对', () => {
+test('moddiff/pairs：待审核（待审查）自动配同名基准（待处理原文优先，其次已上传）', () => {
   const c = fixture()
   try {
     for (const d of ['待处理/新译', '待审查/新译']) fs.mkdirSync(path.join(c.root, d), { recursive: true })
     fs.writeFileSync(path.join(c.root, '已上传', 'a.json'), '{"a":1}', 'utf8')
-    fs.writeFileSync(path.join(c.root, '待处理', '新译', 'a.json'), '{"a":2}', 'utf8')
+    fs.writeFileSync(path.join(c.root, '待处理', '新译', 'a.json'), '{"a":0}', 'utf8')
     fs.writeFileSync(path.join(c.root, '待处理', '新译', 'b.json'), '{"b":1}', 'utf8')
+    fs.writeFileSync(path.join(c.root, '待审查', '新译', 'a.json'), '{"a":2}', 'utf8')
+    fs.writeFileSync(path.join(c.root, '待审查', '新译', 'c.json'), '{"c":1}', 'utf8')
     const routes = buildRoutes(() => ({ db: c.db, paths: c.paths, config: {} }), undefined)
     const get = routes.find((r) => r.path === '/handian/api/moddiff/pairs' && r.method === 'GET')
     const out = get.handler({ query: {} })
     assert.equal(out.ok, true)
-    assert.deepEqual(out.pairs.map((p) => p.name), ['a.json'])
-    assert.equal(out.pairs[0].old, '已上传/a.json')
-    assert.equal(out.pairs[0].new, '待处理/新译/a.json')
+    const byName = Object.fromEntries(out.pairs.map((p) => [p.name, p]))
+    assert.deepEqual(Object.keys(byName).sort(), ['a.json', 'c.json'], '列出待审查里的待审核文件')
+    assert.equal(byName['a.json'].new, '待审查/新译/a.json')
+    assert.equal(byName['a.json'].old, '待处理/新译/a.json', '基准优先取待处理原文')
+    assert.equal(byName['c.json'].old, '', '没有同名基准时 old 为空（只审译文）')
   } finally { c.cleanup() }
 })

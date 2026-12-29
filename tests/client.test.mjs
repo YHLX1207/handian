@@ -436,7 +436,7 @@ test('模块：导出 inject 与 apply', () => {
 
 test('模块：TABS 覆盖第二轮全部入口', () => {
   const ids = T.TABS.map((t) => t.id)
-  for (const need of ['overview', 'kb', 'review', 'scan', 'look', 'learn', 'versions', 'settings', 'transfer']) {
+  for (const need of ['overview', 'kb', 'review', 'scan', 'look', 'versions', 'settings', 'tools']) {
     assert.ok(ids.includes(need), `缺标签页 ${need}`)
   }
 })

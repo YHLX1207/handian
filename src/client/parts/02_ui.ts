@@ -119,17 +119,12 @@
     const TAB_LIST: TabMeta[] = [
       { id: 'overview', label: '概览', desc: '知识量、类型分布、体检摘要与数据位置' },
       { id: 'kb', label: '知识', desc: '检索、浏览、编辑知识；改动先提交候选，批准后才落库' },
-      { id: 'review', label: '审核', desc: '批准 / 拒绝 / 撤销拒绝；冲突必须人给合并正文' },
-      { id: 'proofread', label: '校对', desc: '模组升级的人工校对辅助：旧/新英文对照、逐条改写、三源依据、写出新版本' },
+      { id: 'review', label: '审查', desc: '模组升级的人工审查：旧/新英文对照、逐条改写、智能建议、三源依据；审查通过自动进入待上传' },
       { id: 'scan', label: '体检', desc: '全库体检、增量问题、规则对照、界面域分析' },
-      { id: 'look', label: '对照', desc: '原版语料 / 术语库 / 我们的译法，三源对照' },
-      { id: 'learn', label: '回流', desc: '从译文里挖术语候选；默认预演，入库写 terms_manual.csv' },
+      { id: 'look', label: '对照', desc: '原版语料 / 术语库 / 我们的译法三源对照；含术语回流' },
       { id: 'versions', label: '版本与变更', desc: '版本历史 / 回退；按内容哈希看哪些文件真的变了' },
-      { id: 'settings', label: '设置', desc: '审核、注入、体检、存储迁移与多知识库' },
-      { id: 'transfer', label: '导入导出', desc: 'Markdown / JSON 导入导出；默认落草稿、同名跳过' },
-      { id: 'auto', label: '自动', desc: '确定性流水线：TM 复用 → 机械修正 → 门禁 → 护照（不调模型）' },
-      { id: 'mod', label: '模组', desc: '在办模组的档案覆盖与界面域' },
-      { id: 'diag', label: '诊断', desc: '构建信息、运行时、存储位置、SQLite 表与客户端上报' },
+      { id: 'settings', label: '设置', desc: '审查、注入、体检、存储迁移与多知识库' },
+      { id: 'tools', label: '工具', desc: '自动流水线、模组档案、导入导出、诊断' },
     ]
     const TAB_META: Record<string, TabMeta> = Object.fromEntries(
       TAB_LIST.map((t) => [t.id, t]),

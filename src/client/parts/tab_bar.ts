@@ -38,6 +38,10 @@
       auto: ['M13 2L3 14h7l-1 8 10-12h-7z'],
       mod: ['M12 2l9 5v10l-9 5-9-5V7z', 'M12 22V12', 'M21 7l-9 5-9-5'],
       diag: ['M22 12h-4l-3 9L9 3l-3 9H2'],
+      tools: [
+        'M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4z',
+        'M17 3l4 4',
+      ],
     }
 
     function TabBar(props: {
@@ -100,7 +104,7 @@
           h('span', { key: 'l' }, t.label),
         ))
         // 日常页签 / 维护页签之间加分隔
-        if (t.id === 'learn') {
+        if (t.id === 'look') {
           items.push(h('span', {
             key: 'hd-tab-sep', 'aria-hidden': true, style: S.tabSep,
           }))

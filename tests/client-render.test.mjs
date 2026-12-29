@@ -154,10 +154,10 @@ test('渲染：默认（知识页）不抛错，且能画出搜索框', () => {
   assert.ok(inputs.length >= 1, '应有搜索输入框')
 })
 
-test('渲染：全部 13 个标签页逐个点进去都不抛错', () => {
+test('渲染：全部 8 个标签页逐个点进去都不抛错', () => {
   const p = mount()
   let tree = p.render()
-  const labels = ['概览', '知识', '审核', '校对', '体检', '对照', '回流', '版本与变更', '设置', '导入导出', '自动', '模组', '诊断']
+  const labels = ['概览', '知识', '审查', '体检', '对照', '版本与变更', '设置', '工具']
   for (const label of labels) {
     let btn
     assert.doesNotThrow(() => { btn = findButton(tree, label) }, `「${label}」标签应存在`)
@@ -209,7 +209,7 @@ test('渲染：知识详情有「编辑」按钮，编辑态有「提交为候�
   tree = p.render()
   assert.ok(findButton(tree, '提交为候选'), '**编辑态必须走「提交为候选」**')
   assert.ok(!findButton(tree, '保存'), '不该有直接保存的按钮（会绕过审核）')
-  assert.ok(textOf(tree).includes('不改库') || textOf(tree).includes('审核'))
+  assert.ok(textOf(tree).includes('不改库') || textOf(tree).includes('审查'))
 })
 
 test('渲染：知识详情有反馈按钮（有用 / 没用）', () => {
@@ -256,7 +256,9 @@ test('渲染：概览页有 KPI、体检摘要与刷新', async () => {
 test('渲染：冲突合并有「逐行挑选」与按选择生成', () => {
   const p = mount()
   let tree = p.render()
-  click(tree, '审核')
+  click(tree, '审查')
+  tree = p.render()
+  click(tree, '知识候选队列')
   tree = p.render()
 
   // 构造一份「冲突候选 + 不折叠 diff」的数据
@@ -477,10 +479,12 @@ test('渲染：点分类胶囊能切换（列表随之变化）', () => {
   assert.ok(!t2.includes('只属于约定的条目'), '**别的分类的条目不该还在**')
 })
 
-test('渲染：审核页显示计数与「看差异」按钮', () => {
+test('渲染：审查 → 知识候选队列显示计数与「看差异」按钮', () => {
   const p = mount()
   let tree = p.render()
-  click(tree, '审核')
+  click(tree, '审查')
+  tree = p.render()
+  click(tree, '知识候选队列')
   tree = p.render()
   const t = textOf(tree)
   // 计数来自 /api/review；离线时拿不到也必须是**加载态**，不能白屏。
@@ -509,6 +513,8 @@ test('渲染：设置页在拿到数据前显示占位（不白屏）', () => {
 test('渲染：导入导出页有 textarea 与两个动作按钮', () => {
   const p = mount()
   let tree = p.render()
+  click(tree, '设置')
+  tree = p.render()
   click(tree, '导入导出')
   tree = p.render()
   const tas = collect(tree).filter((n) => n.type === 'textarea')
@@ -573,10 +579,10 @@ test('渲染：设置页按类型渲染控件（bool→checkbox, int→number）
       // 找到空数组那格当 settings
       if (st[i].length === 0) {
         st[i] = [
-          { key: 'autoApprove', value: 'false', effective: 'false', def: 'false', type: 'bool', desc: '自动批准', changed: false },
+          { key: 'injectEnabled', value: 'true', effective: 'true', def: 'true', type: 'bool', desc: '注入开关', changed: false },
           { key: 'injectMaxChars', value: '900', effective: '900', def: '900', type: 'int', desc: '注入上限', min: 200, max: 4000, changed: false },
-          { key: 'reviewerName', value: '', effective: '', def: '', type: 'str', desc: '审核者', changed: false },
-          { key: 'autoApproveKinds', value: 'convention,issue', effective: 'convention,issue', def: 'convention,issue', type: 'list', desc: '白名单', changed: false },
+          { key: 'learnMinCount', value: '3', effective: '3', def: '3', type: 'int', desc: '回流阈值', min: 2, max: 50, changed: false },
+          { key: 'backupKeep', value: '5', effective: '5', def: '5', type: 'int', desc: '备份保留', min: 1, max: 50, changed: false },
         ]
         break
       }
@@ -584,7 +590,7 @@ test('渲染：设置页按类型渲染控件（bool→checkbox, int→number）
   }
   assert.doesNotThrow(() => { tree = p.render() }, '设置页带数据渲染不能抛')
   const els = collect(tree)
-  if (textOf(tree).includes('autoApprove')) {
+  if (textOf(tree).includes('injectEnabled')) {
     assert.ok(els.some((n) => n.type === 'input' && n.props.type === 'checkbox'), 'bool 应渲染成 checkbox')
     assert.ok(els.some((n) => n.type === 'input' && n.props.type === 'number'), 'int 应渲染成 number')
   }
@@ -594,7 +600,7 @@ test('渲染：多次重渲染不累积状态错乱（连点 3 轮标签页）',
   const p = mount()
   let tree = p.render()
   for (let i = 0; i < 3; i++) {
-    for (const label of ['审核', '设置', '知识']) {
+    for (const label of ['审查', '设置', '知识']) {
       const btn = findButton(tree, label)
       assert.ok(btn, `第 ${i + 1} 轮找不到「${label}」`)
       assert.doesNotThrow(() => { btn.props.onClick(); tree = p.render() })

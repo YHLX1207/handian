@@ -50,107 +50,108 @@ function mkDoc(ctx, slug, title, body, kind = 'convention', status = 'approved')
 
 // ── 设置 ───────────────────────────────────────────────────────────
 
-test('设置：首次读取给出默认值', () => {
+test('设置：首次读取给出默认值（精简后的 7 项）', () => {
   const c = fresh()
   try {
     const s = S.read(c.db)
-    assert.equal(s.autoApprove, false, '自动批准默认关')
-    assert.equal(s.autoApproveMaxDiffLines, 10)
-    assert.deepEqual(s.autoApproveKinds, ['convention', 'issue'])
     assert.equal(s.injectEnabled, true)
     assert.equal(s.injectMaxChars, 900)
-    assert.equal(s.injectMaxTitles, 6)
+    assert.equal(s.learnMinCount, 3)
+    assert.equal(s.incrementalMaxNew, 20)
+    assert.equal(s.importMaxDocs, 200)
+    assert.equal(s.importMaxBytes, 2 * 1024 * 1024)
+    assert.equal(s.backupKeep, 5)
   } finally { c.cleanup() }
 })
 
 test('设置：写入后立刻读到（类型正确）', () => {
   const c = fresh()
   try {
-    S.write(c.db, { autoApprove: true, autoApproveMaxDiffLines: 5, injectMaxTitles: 3 })
+    S.write(c.db, { injectEnabled: false, injectMaxChars: 1200, learnMinCount: 4 })
     const s = S.read(c.db)
-    assert.equal(s.autoApprove, true, 'bool 应转成 boolean 而不是字符串 "true"')
-    assert.equal(typeof s.autoApprove, 'boolean')
-    assert.equal(s.autoApproveMaxDiffLines, 5)
-    assert.equal(typeof s.autoApproveMaxDiffLines, 'number')
-    assert.equal(s.injectMaxTitles, 3)
+    assert.equal(s.injectEnabled, false, 'bool 应转成 boolean 而不是字符串 "false"')
+    assert.equal(typeof s.injectEnabled, 'boolean')
+    assert.equal(s.injectMaxChars, 1200)
+    assert.equal(typeof s.injectMaxChars, 'number')
+    assert.equal(s.learnMinCount, 4)
   } finally { c.cleanup() }
 })
 
-test('设置：未知键被拒（并列出可用键）', () => {
+test('设置：未知键被拒（并列出可用键）—— 已移除的项也拒', () => {
   const c = fresh()
   try {
     assert.throws(() => S.write(c.db, { 不存在的设置: 1 }), (e) => {
       assert.ok(e.message.includes('未知设置项'))
-      assert.ok(e.message.includes('autoApprove'), '应列出可用键')
+      assert.ok(e.message.includes('injectEnabled'), '应列出可用键')
       return true
     })
+    assert.throws(() => S.write(c.db, { autoApprove: true }), /未知设置项/)
+    assert.throws(() => S.write(c.db, { reviewerName: 'x' }), /未知设置项/)
   } finally { c.cleanup() }
 })
 
 test('设置：越界值被拒（min/max）', () => {
   const c = fresh()
   try {
-    assert.throws(() => S.write(c.db, { autoApproveMaxDiffLines: 9999 }), /最大 200/)
-    assert.throws(() => S.write(c.db, { autoApproveMaxDiffLines: 0 }), /最小 1/)
+    assert.throws(() => S.write(c.db, { learnMinCount: 999 }), /最大 50/)
+    assert.throws(() => S.write(c.db, { learnMinCount: 0 }), /最小 2/)
     assert.throws(() => S.write(c.db, { injectMaxChars: 10 }), /最小 200/)
     // 非整数
-    assert.throws(() => S.write(c.db, { bulkApproveLimit: 'abc' }), /需要整数/)
+    assert.throws(() => S.write(c.db, { backupKeep: 'abc' }), /需要整数/)
   } finally { c.cleanup() }
 })
 
 test('设置：read 时 clamp（库里被塞了越界值也不炸）', () => {
   const c = fresh()
   try {
-    dbMod.setSetting(c.db, 'injectMaxTitles', '9999')
+    dbMod.setSetting(c.db, 'injectMaxChars', '999999')
     const s = S.read(c.db)
-    assert.equal(s.injectMaxTitles, 20, '应被夹到 max=20')
+    assert.equal(s.injectMaxChars, 4000, '应被夹到 max=4000')
   } finally { c.cleanup() }
 })
 
 test('设置：重置回默认', () => {
   const c = fresh()
   try {
-    S.write(c.db, { autoApprove: true, injectMaxTitles: 3 })
+    S.write(c.db, { injectMaxChars: 1200, learnMinCount: 4 })
     const n = S.reset(c.db)
     assert.ok(n > 0)
     const s = S.read(c.db)
-    assert.equal(s.autoApprove, false)
-    assert.equal(s.injectMaxTitles, 6)
+    assert.equal(s.injectMaxChars, 900)
+    assert.equal(s.learnMinCount, 3)
   } finally { c.cleanup() }
 })
 
 test('设置：describe 带元数据（类型/默认/范围/是否改过）', () => {
   const c = fresh()
   try {
-    S.write(c.db, { injectMaxTitles: 3 })
+    S.write(c.db, { injectMaxChars: 1200 })
     const items = S.describe(c.db)
-    const it = items.find((x) => x.key === 'injectMaxTitles')
+    const it = items.find((x) => x.key === 'injectMaxChars')
     assert.ok(it, '应包含该项')
     assert.equal(it.type, 'int')
-    assert.equal(it.def, '6')
-    assert.equal(it.min, 1)
-    assert.equal(it.max, 20)
+    assert.equal(it.def, '900')
+    assert.equal(it.min, 200)
+    assert.equal(it.max, 4000)
     assert.equal(it.changed, true)
     assert.ok(it.desc.length > 0, '应有说明')
   } finally { c.cleanup() }
 })
 
-test('设置真的被消费：注入标题数随设置变', () => {
+test('设置真的被消费：注入标题数随调用方参数变', () => {
   const c = fresh()
   try {
     for (let i = 0; i < 8; i++) mkDoc(c, 'k' + i, '标题' + i, '正文')
     const scope = scopeMod.resolveScope(
       { agent: { session: { header: { cwd: c.kb } } } }, c.paths)
 
-    S.write(c.db, { injectMaxTitles: 2 })
-    const d2 = injectMod.buildDigest({ db: c.db, paths: c.paths, scope })
+    const d2 = injectMod.buildDigest({ db: c.db, paths: c.paths, scope, maxTitles: 2 })
     const line2 = d2.split('\n').find((l) => l.startsWith('最近更新的知识'))
-    assert.equal(line2.split('；').length, 2, '设为 2 就应只列 2 个')
+    assert.equal(line2.split('；').length, 2, '传入 2 就应只列 2 个')
 
-    S.write(c.db, { injectMaxTitles: 5 })
-    const d5 = injectMod.buildDigest({ db: c.db, paths: c.paths, scope })
+    const d5 = injectMod.buildDigest({ db: c.db, paths: c.paths, scope, maxTitles: 5 })
     const line5 = d5.split('\n').find((l) => l.startsWith('最近更新的知识'))
-    assert.equal(line5.split('；').length, 5, '设为 5 就应列 5 个')
+    assert.equal(line5.split('；').length, 5, '传入 5 就应列 5 个')
   } finally { c.cleanup() }
 })
 
@@ -166,35 +167,42 @@ test('设置真的被消费：注入总开关关掉后不注入', () => {
   } finally { c.cleanup() }
 })
 
-test('设置真的被消费：批量审批上限随设置变', () => {
+test('设置真的被消费：术语回流阈值随设置变', () => {
   const c = fresh()
   try {
-    for (let i = 0; i < 5; i++) {
+    const s1 = S.read(c.db)
+    assert.equal(s1.learnMinCount, 3)
+    S.write(c.db, { learnMinCount: 2 })
+    assert.equal(S.read(c.db).learnMinCount, 2)
+  } finally { c.cleanup() }
+})
+
+test('批量审批：默认上限 50（不再暴露为设置项）', () => {
+  const c = fresh()
+  try {
+    for (let i = 0; i < 3; i++) {
       reviewMod.createProposal(c.db, 'create', {
         title: '批量' + i, body: 'b', kind: 'issue',
         sources: [{ kind: 'file', ref: 'a' }],
       })
     }
-    S.write(c.db, { bulkApproveLimit: 2 })
     const ids = reviewMod.listProposals(c.db, 'pending').map((p) => p.id)
-    const r = reviewMod.bulk(c.db, c.paths, ids, 'approve')   // 不传 limit → 应读设置
-    assert.equal(r.total, 2, '上限 2 就该只处理 2 条')
-    assert.equal(r.refused.length, ids.length - 2)
+    const r = reviewMod.bulk(c.db, c.paths, ids, 'approve')
+    assert.equal(r.total, 3)
+    assert.equal(r.ok, 3)
+    assert.equal(r.failed, 0)
   } finally { c.cleanup() }
 })
 
-test('设置真的被消费：自动批准开关', () => {
+test('自动批准：不再暴露为设置项，默认永远关', () => {
   const c = fresh()
   try {
     mkDoc(c, 't1', '标题', '原正文')
     const p = reviewMod.createProposal(c.db, 'update', { body: '新正文' }, { targetSlug: 't1' })
-    // 不传 settings → 应从库里读（默认关）
     const [ok1, why1] = reviewMod.autoApproveEligible(c.db, p.id)
     assert.equal(ok1, false)
     assert.ok(why1.includes('未开启'))
-    S.write(c.db, { autoApprove: true })
-    const [ok2] = reviewMod.autoApproveEligible(c.db, p.id)
-    assert.equal(ok2, true, '开启后应够格')
+    assert.throws(() => S.write(c.db, { autoApprove: true }), /未知设置项/)
   } finally { c.cleanup() }
 })
 

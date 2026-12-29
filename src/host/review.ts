@@ -19,7 +19,6 @@ import type { Paths } from './paths.ts'
 import type { Doc, Kind, Source } from './model.ts'
 import { bodyHash, KINDS, STATUSES } from './model.ts'
 import { getDoc, removeDoc, snapshotVersion, writeDoc } from './store.ts'
-import { read as readSettings } from './settings.ts'
 import { structuredProposal } from './docvers.ts'
 export class ReviewError extends Error {
   code: string
@@ -190,16 +189,8 @@ export function autoApproveEligible(
   settings?: { autoApprove: boolean; autoApproveMaxDiffLines: number; autoApproveKinds: string[] },
 ): [boolean, string] {
   if (!settings) {
-    try {
-      const s = readSettings(db)
-      settings = {
-        autoApprove: s.autoApprove,
-        autoApproveMaxDiffLines: s.autoApproveMaxDiffLines,
-        autoApproveKinds: s.autoApproveKinds,
-      }
-    } catch {
-      return [false, '设置读取失败，按未开启处理']
-    }
+    // 自动批准不再作为可配置项暴露（设置里只保留常用项）；默认关闭。
+    settings = { autoApprove: false, autoApproveMaxDiffLines: 10, autoApproveKinds: ['convention', 'issue'] }
   }
   if (!settings.autoApprove) return [false, '自动批准未开启（设置里可开）']
   const p = getProposal(db, id)
@@ -403,7 +394,7 @@ export function bulk(
 ): Record<string, unknown> {
   let limit = opts.limit
   if (limit === undefined) {
-    try { limit = readSettings(db).bulkApproveLimit } catch { limit = 50 }
+    limit = 50
   }
   const refused = ids.length > limit ? ids.slice(limit) : []
   const use = ids.slice(0, limit)

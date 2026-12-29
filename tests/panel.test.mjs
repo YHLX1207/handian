@@ -174,7 +174,8 @@ test('路由：端点齐全且每条都能返回结构', async () => {
       '/handian/api/settings', '/handian/api/export', '/handian/api/import',
       '/handian/api/review/diff', '/handian/api/review/merge',
       '/handian/api/changes', '/handian/api/feedback', '/handian/api/kbs',
-      '/handian/api/moddiff',
+      '/handian/api/moddiff', '/handian/api/audit', '/handian/api/audit/list',
+      '/handian/api/stage/list', '/handian/api/stage/promote',
     ]) {
       assert.ok(paths.includes(must), `缺端点 ${must}`)
     }
@@ -190,6 +191,7 @@ test('路由：端点齐全且每条都能返回结构', async () => {
         '/handian/api/review/one',
         '/handian/api/review/diff',
         '/handian/api/moddiff',
+        '/handian/api/audit',
       ]
       if (needsParam.includes(r.path)) {
         assert.equal(out.ok, false, `${r.path} 缺参数时应 ok:false`)
@@ -254,10 +256,10 @@ test('宿主：POST 请求体真的被读到了（防回归）', async () => {
     assert.equal(j1.ok, true, `body 没读到就会报「没有可导入的内容」：${r1.body}`)
     assert.deepEqual(j1.created, ['mbtest'])
 
-    const r2 = await call('POST', '/handian/api/settings', { values: { injectMaxTitles: 4 } })
+    const r2 = await call('POST', '/handian/api/settings', { values: { injectMaxChars: 1200 } })
     const j2 = JSON.parse(r2.body)
     assert.equal(j2.ok, true)
-    assert.equal(j2.written.injectMaxTitles, '4', '设置应真的被写入')
+    assert.equal(j2.written.injectMaxChars, '1200', '设置应真的被写入')
 
     // 无 body 时给明确错误，而不是崩
     const r3 = await call('POST', '/handian/api/import', undefined)

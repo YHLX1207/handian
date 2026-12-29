@@ -64,7 +64,7 @@ export function routes_kb(rt: () => Runtime, q: (req: { query?: Record<string, s
       path: '/handian/api/look',
       handler: (req) => {
         const r = rt()
-        const res = look(r.paths, q(req, 'text'))
+        const res = look(r.paths, q(req, 'text'), { excludeFile: q(req, 'exclude') || q(req, 'excludeFile') || undefined })
         return { ok: true, ...res, text: renderLook(res) }
       },
     },
@@ -178,7 +178,7 @@ export function routes_kb(rt: () => Runtime, q: (req: { query?: Record<string, s
         const maxNew = Number(body?.maxNew ?? 10) || 10
         const out = runIncremental(r.db, r.paths, {
           dryRun, maxNew,
-          keepDays: (() => { try { return readSettings(r.db).findingsKeepDays } catch { return 30 } })(),
+          keepDays: 30,
         })
         /*
          * **把 dryRun 回吐出来**。

@@ -8,7 +8,8 @@ import { scanAll as modscanAll, scanFile as modscanFile, sourceDir as modscanSou
 import { diffVersions as modDiffVersions } from '../moddiff.ts'
 import { coverage as modProfileCoverage, draftProfile as modProfileDraft } from '../modprofile.ts'
 import { runCheck } from '../automode.ts'
-import { advise as proofreadAdvise } from '../proofread.ts'
+import { advise as proofreadAdvise, diffTexts as proofreadTexts } from '../proofread.ts'
+import { listAuditFiles, auditFile, saveAuditFile, passAuditFile } from '../audit.ts'
 import type { Runtime } from '../index.ts'
 import type { RouteSpec } from '../route.ts'
 export function routes_mod(rt: () => Runtime, q: (req: { query?: Record<string, string> }, k: string) => string): RouteSpec[] {
@@ -69,7 +70,10 @@ export function routes_mod(rt: () => Runtime, q: (req: { query?: Record<string, 
           const d = modDiffVersions(full(a), full(b))
           let advice: unknown = null
           try { advice = proofreadAdvise(r.paths, d.changed) } catch (e) { advice = { error: (e as Error).message } }
-          return { ok: true, ...d, advice }
+          // 文本审查：按译文差异列条目（英文未变但译文为空/不同也能审）
+          let texts: unknown = null
+          try { texts = proofreadTexts(full(a), full(b)) } catch (e) { texts = { error: (e as Error).message } }
+          return { ok: true, ...d, advice, texts }
         } catch (e) {
           return { ok: false, error: (e as Error).message, code: 'MODDIFF_FAILED' }
         }
@@ -186,7 +190,7 @@ export function routes_mod(rt: () => Runtime, q: (req: { query?: Record<string, 
         const oldFile = String(body?.old ?? '')
         const newFile = String(body?.new ?? '')
         const edits = (body?.edits ?? {}) as Record<string, unknown>
-        if (!oldFile || !newFile) return { ok: false, error: '需要 old 与 new' }
+        if (!newFile) return { ok: false, error: '需要 new（待审查文件）' }
         // 相对路径先按项目根解析（允许「已上传/xxx.json」「待处理/新译/xxx.json」），
         // 不存在再退回源目录（允许只写裸文件名）
         const root = projectRoot(r.paths)
@@ -198,8 +202,11 @@ export function routes_mod(rt: () => Runtime, q: (req: { query?: Record<string, 
         }
         const nf = full(newFile)
         try {
-          // 先做一次纯事实对比，保证 old/new 可解析，并确认只接受「新版本里存在的 key」
-          const d = modDiffVersions(full(oldFile), nf)
+          // old 为空 = 直接审 new（文本审查，无基准）；否则先做一次纯事实对比
+          const hasOld = Boolean(oldFile)
+          const d = hasOld
+            ? modDiffVersions(full(oldFile), nf)
+            : { changed: [], added: [], removed: [], unchanged: 0, unchangedKeys: [] }
           const known = new Set<string>([
             ...d.changed.map((c) => c.key),
             ...d.added.map((a) => a.key),
@@ -210,7 +217,7 @@ export function routes_mod(rt: () => Runtime, q: (req: { query?: Record<string, 
           let applied = 0
           const unknown: string[] = []
           for (const [key, zh] of Object.entries(edits)) {
-            if (!known.has(key)) { unknown.push(key); continue }
+            if (hasOld && !known.has(key)) { unknown.push(key); continue }
             const text = String(zh ?? '')
             for (const modVal of Object.values(data)) {
               if (!modVal || typeof modVal !== 'object') continue
@@ -224,7 +231,7 @@ export function routes_mod(rt: () => Runtime, q: (req: { query?: Record<string, 
               }
             }
           }
-          if (!applied) return { ok: false, error: '没有可写的改动（edits 里的 key 在新版本里都不存在）', unknown }
+          if (!applied && Object.keys(edits).length > 0) return { ok: false, error: '没有可写的改动（edits 里的 key 在新版本里都不存在）', unknown }
           const base = path.basename(nf)
           const target = String(body?.target || '待审查/新译')
           if (!['待审查/新译', '待上传'].includes(target)) {
@@ -263,7 +270,17 @@ export function routes_mod(rt: () => Runtime, q: (req: { query?: Record<string, 
               return { ok: false, error: '待上传已有同名但内容不同的文件，未覆盖', code: 'TARGET_EXISTS', gate }
             }
             fs.renameSync(outPath, dst)
-            return { ok: true, promoted: true, output: dst, applied, gate, unknown, diff }
+            // 待审查原件消费：new 来自 待审查 且内容一致时删除（避免 待审查 里留旧版）
+            let consumed = false
+            if (body?.consume === true && /^待审查\//.test(newFile)) {
+              try {
+                const srcNew = full(newFile)
+                if (fs.existsSync(srcNew) && fs.readFileSync(srcNew).equals(fs.readFileSync(dst))) {
+                  fs.unlinkSync(srcNew); consumed = true
+                }
+              } catch { /* 消费失败不影响结果 */ }
+            }
+            return { ok: true, promoted: true, output: dst, applied, gate, unknown, diff, consumed }
           } catch (e) {
             return { ok: false, error: (e as Error).message, code: 'PROMOTE_FAILED', gate }
           }
@@ -277,8 +294,10 @@ export function routes_mod(rt: () => Runtime, q: (req: { query?: Record<string, 
       method: 'GET',
       path: '/handian/api/moddiff/pairs',
       /**
-       * 自动发现可对比的「同名文件对」：旧版本（已上传/待上传/待审查） vs 新版本（待处理/新译|回流）。
-       * 帮校对者省去手输路径；返回 { pairs: [{ name, old, new }] }。
+       * 自动发现「待审查文件 + 参照基准」对：
+       *   · 待审查：待审查/新译、待审查/回流 里的 JSON（待审对象，审查通过会进待上传）
+       *   · 参照基准：同名文件在 待处理/新译|回流（原文，用于看新译）> 已上传（上一版，用于看升级变化）
+       * 返回 { pairs: [{ name, new, old, baseline }] }（new = 待审查文件）。
        */
       handler: () => {
         const r = rt()
@@ -290,22 +309,74 @@ export function routes_mod(rt: () => Runtime, q: (req: { query?: Record<string, 
             return fs.readdirSync(dir).filter((n) => n.endsWith('.json'))
           } catch { return [] }
         }
-        const oldLanes = ['已上传', '待上传', '待审查/新译', '待审查/回流']
-        const newLanes = ['待处理/新译', '待处理/回流']
-        const pairs: Array<{ name: string; old: string; new: string; status: string }> = []
-        const seen = new Set<string>()
+        const newLanes = ['待审查/新译', '待审查/回流']
+        const baselines = ['待处理/新译', '待处理/回流', '已上传', '待上传']
+        const pairs: Array<{ name: string; old: string; new: string; baseline: string }> = []
         for (const nl of newLanes) {
           for (const name of list(nl)) {
-            for (const ol of oldLanes) {
-              if (!list(ol).includes(name)) continue
-              const key = ol + '|' + nl + '|' + name
-              if (seen.has(key)) continue
-              seen.add(key)
-              pairs.push({ name, old: ol + '/' + name, new: nl + '/' + name, status: ol })
+            let old = ''
+            let baseline = ''
+            for (const bl of baselines) {
+              if (list(bl).includes(name)) { old = bl + '/' + name; baseline = bl; break }
             }
+            pairs.push({ name, old, new: nl + '/' + name, baseline })
           }
         }
         return { ok: true, pairs }
+      },
+    },
+
+    {
+      method: 'GET',
+      path: '/handian/api/audit/list',
+      /** 待审查文件清单（带条目数 / 已译 / check.py 摘要）。 */
+      handler: () => {
+        try {
+          const r = rt()
+          return { ok: true, files: listAuditFiles(r.paths) }
+        } catch (e) { return { ok: false, error: (e as Error).message } }
+      },
+    },
+    {
+      method: 'GET',
+      path: '/handian/api/audit',
+      /** 审一个待审查文件：`?file=待审查/新译/xxx.json` → 条目 + 标记 + check.py 命中。 */
+      handler: (req) => {
+        const r = rt()
+        const file = String(q(req, 'file') || '')
+        if (!file) return { ok: false, error: '需要 file（如 待审查/新译/xxx.json）' }
+        try {
+          const out = auditFile(r.paths, file)
+          if (!out.ok) return out
+          return { ok: true, ...out }
+        } catch (e) { return { ok: false, error: (e as Error).message } }
+      },
+    },
+    {
+      method: 'POST',
+      path: '/handian/api/audit',
+      /**
+       * 审查动作：
+       *   · `{ action:'save', file, edits }` —— 保存修改并复检（写回待审查文件）
+       *   · `{ action:'pass', file, edits }` —— 保存修改 → check.py 门禁 → 通过才移入 待上传
+       */
+      handler: (_req, body) => {
+        const r = rt()
+        const act = String(body?.action ?? '')
+        const file = String(body?.file ?? '')
+        const edits = (body?.edits && typeof body.edits === 'object') ? body.edits as Record<string, unknown> : {}
+        if (!file) return { ok: false, error: '需要 file' }
+        try {
+          if (act === 'save') {
+            const out = saveAuditFile(r.paths, file, edits)
+            return { ...out, ok: Boolean(out.ok) }
+          }
+          if (act === 'pass') {
+            const out = passAuditFile(r.paths, file, edits)
+            return { ...out, ok: Boolean(out.ok) }
+          }
+          return { ok: false, error: '未知 action：' + act + '（save / pass）' }
+        } catch (e) { return { ok: false, error: (e as Error).message } }
       },
     },
 
@@ -342,7 +413,7 @@ export function routes_mod(rt: () => Runtime, q: (req: { query?: Record<string, 
       method: 'POST',
       path: '/handian/api/stage/promote',
       /**
-       * 校对通过 → 待上传。
+       * 人工审查通过 → 待上传。
        *
        * 只接受「待审查/新译」「待审查/回流」里的 .json；
        * 先跑 check.py（门禁），通过后**移动**到 待上传；
@@ -360,7 +431,7 @@ export function routes_mod(rt: () => Runtime, q: (req: { query?: Record<string, 
         const gate = runCheck(r.paths, src)
         if (gate.ok !== true) {
           return {
-            ok: false, error: '校对门禁未通过，未移动', code: 'CHECK_FAILED',
+            ok: false, error: '审查未通过（check.py 有 error），未移动', code: 'CHECK_FAILED',
             gate, from: rel,
           }
         }

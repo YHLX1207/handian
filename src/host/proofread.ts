@@ -223,8 +223,15 @@ const topZh = (m: Map<string, number> | undefined): { zh: string; count: number 
   return best
 }
 
+/**
+ * 缓存：索引的构建成本高（ref_paired 6.8MB + 三个阶段目录全扫），
+ * 但审查页每次「对比」都会调 advise —— 没有变更时连读都不该读。
+ */
+const ADVISE_CACHE = new Map<string, { sig: string; value: ProofreadAdvice }>()
+
 /** 核心：给一组变更生成校对建议。 */
 export function advise(p: Paths, changed: ChangedKey[]): ProofreadAdvice {
+  if (!changed.length) return { items: [], stats: { total: 0, high: 0, medium: 0, low: 0, reuse: 0 } }
   const vanilla = loadVanilla(p)
   const official = loadOfficial(p)
   const terms = loadTermMap(p)
@@ -311,6 +318,82 @@ export function advise(p: Paths, changed: ChangedKey[]): ProofreadAdvice {
     medium: items.filter((x) => x.confidence === 'medium').length,
     low: items.filter((x) => x.confidence === 'low').length,
     reuse: items.filter((x) => x.kind === 'case-punct' || x.kind === 'extend' || x.kind === 'trim' || x.kind === 'minor').length,
+  }
+  return { items, stats }
+}
+
+
+/** 一条「译文变了 / 缺译 / 多译」的条目（文本审查用）。 */
+export interface TextChanged {
+  key: string
+  domain: string
+  en: string
+  oldZh: string
+  newZh: string
+  kind: 'empty' | 'filled' | 'changed' | 'removed'
+}
+
+/**
+ * 文本审查对比：两份**同一英文结构**的译文 JSON，找出译文差异。
+ *
+ *   · `filled`  —— 旧版本空译、新版本有译文（最常见：新翻译待审）
+ *   · `changed` —— 两版译文不同（需人工确认）
+ *   · `empty`   —— 新版本仍为空（待翻译）
+ *   · `removed` —— 旧版本有译文、新版本没有该 key
+ * 同时返回英文是否变过的数量（英文变了通常也需要人看）。
+ */
+export function diffTexts(oldFile: string, newFile: string): {
+  items: TextChanged[]
+  stats: { filled: number; changed: number; empty: number; removed: number; enChanged: number; total: number }
+} {
+  const index = (file: string): Map<string, { domain: string; en: string; zh: string }> => {
+    const out = new Map<string, { domain: string; en: string; zh: string }>()
+    let data: unknown
+    try { data = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')) } catch { return out }
+    if (!data || typeof data !== 'object') return out
+    for (const modVal of Object.values(data as Record<string, unknown>)) {
+      if (!modVal || typeof modVal !== 'object') continue
+      for (const [domainName, domVal] of Object.entries(modVal as Record<string, unknown>)) {
+        if (!domVal || typeof domVal !== 'object') continue
+        for (const [key, leaf] of Object.entries(domVal as Record<string, unknown>)) {
+          const o = (leaf ?? {}) as Record<string, unknown>
+          out.set(key, {
+            domain: domainName,
+            en: typeof o['OriginalText'] === 'string' ? (o['OriginalText'] as string) : '',
+            zh: typeof o['Translated_zh-CN'] === 'string' ? (o['Translated_zh-CN'] as string) : '',
+          })
+        }
+      }
+    }
+    return out
+  }
+  const oldIdx = index(oldFile)
+  const newIdx = index(newFile)
+  const items: TextChanged[] = []
+  let enChanged = 0
+  for (const [key, nv] of newIdx.entries()) {
+    const ov = oldIdx.get(key)
+    const oldZh = ov ? ov.zh : ''
+    const newZh = nv.zh
+    if (ov && ov.en !== nv.en) enChanged++
+    if (!oldZh.trim() && newZh.trim()) items.push({ key, domain: nv.domain, en: nv.en, oldZh, newZh, kind: 'filled' })
+    else if (oldZh.trim() && newZh.trim() && oldZh !== newZh) items.push({ key, domain: nv.domain, en: nv.en, oldZh, newZh, kind: 'changed' })
+    else if (!newZh.trim()) items.push({ key, domain: nv.domain, en: nv.en, oldZh, newZh, kind: 'empty' })
+    else if (oldZh.trim() && !newZh.trim()) items.push({ key, domain: nv.domain, en: nv.en, oldZh, newZh, kind: 'removed' })
+  }
+  // old-only keys (deleted in new) with non-empty zh
+  for (const [key, ov] of oldIdx.entries()) {
+    if (newIdx.has(key)) continue
+    if (!ov.zh.trim()) continue
+    items.push({ key, domain: ov.domain, en: ov.en, oldZh: ov.zh, newZh: '', kind: 'removed' })
+  }
+  const stats = {
+    filled: items.filter((x) => x.kind === 'filled').length,
+    changed: items.filter((x) => x.kind === 'changed').length,
+    empty: items.filter((x) => x.kind === 'empty').length,
+    removed: items.filter((x) => x.kind === 'removed').length,
+    enChanged,
+    total: newIdx.size,
   }
   return { items, stats }
 }

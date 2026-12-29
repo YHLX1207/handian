@@ -160,6 +160,7 @@ export function registerUiTools(ctx: ToolCtx): void {
       properties: {
         text: { type: 'string', description: '要查的英文（或中文）' },
         raw: { type: 'boolean', description: '返回结构化 JSON 而非文本，默认 false' },
+        excludeFile: { type: 'string', description: '可选：排除这个文件（评审当前文件时不拿它自己的译文当先例）' },
       },
       required: ['text'],
     },
@@ -167,7 +168,7 @@ export function registerUiTools(ctx: ToolCtx): void {
     output: OUTPUT,
     async execute(args) {
       const rt = runtime()
-      const r = look(rt.paths, str(args.text))
+      const r = look(rt.paths, str(args.text), { excludeFile: str(args.excludeFile) || undefined })
       if (args.raw === true) return { ok: true, ...r }
       return { ok: true, text: renderLook(r), verdict: r.verdict }
     },
@@ -249,7 +250,7 @@ export function registerUiTools(ctx: ToolCtx): void {
       try { maxNew = readSettings(rt.db).incrementalMaxNew } catch { /* 用兜底值 */ }
       const r = runIncremental(rt.db, rt.paths, {
           dryRun, maxNew: num(args.maxNew, maxNew),
-          keepDays: (() => { try { return readSettings(rt.db).findingsKeepDays } catch { return 30 } })(),
+          keepDays: 30,
         })
       return { ok: true, ...r, status: incrementalStatus(rt.db) }
     },

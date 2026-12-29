@@ -18,7 +18,7 @@
                 h('button', {
                   className: 'hd-btn',
                   style: S.btnOn, type: 'button',
-                  onClick: () => ask('真的导入？导入的条目会进审核队列（草稿状态）。',
+                  onClick: () => ask('真的导入？导入的条目会进审查队列（草稿状态）。',
                     () => void doImport(false)),
                 }, '导入'),
                 h('button', {
@@ -46,7 +46,7 @@
             h('div', { style: S.card },
               h('strong', null, '按磁盘 .md 重建索引'),
               h('div', { style: S.meta },
-                '把磁盘上的知识文件**当新知识导入**（走审核、落草稿）。与粘贴导入不同：' +
+                '把磁盘上的知识文件**当新知识导入**（走审查、落草稿）。与粘贴导入不同：' +
                 '它读 `50_知识` / `10_规范` 等目录的 `.md`，适合手工改坏后按文件重建。先预演再导入。'),
               h('div', { style: S.bar },
                 h('button', {
@@ -55,7 +55,7 @@
                 }, '预演（磁盘）'),
                 h('button', {
                   className: 'hd-btn', style: S.btnOn, type: 'button',
-                  onClick: () => ask('按磁盘上的 .md 重建索引？\n\n导入的条目会进审核队列（草稿状态），同名跳过。',
+                  onClick: () => ask('按磁盘上的 .md 重建索引？\n\n导入的条目会进审查队列（草稿状态），同名跳过。',
                     () => void doImportFiles(false)),
                 }, '按磁盘导入'),
                 importRes?.mode === 'files'
