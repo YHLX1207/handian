@@ -34,10 +34,28 @@ function statePath(p: Paths): string {
 }
 
 /**
+ * 文件哈希缓存：`peek()` 每次打开版本页都会对全部成果文件重算 sha256
+ * （实测 90 个文件约 360ms）；文件 mtime+size 不变时不需要重读。
+ * key = 绝对路径，value = { sig, hash }。
+ */
+const CHANGES_HASH_CACHE = new Map<string, { sig: string; hash: string }>()
+/** git 可用性探测有子进程成本；面板反复刷版本页时 5 秒内复用结果。 */
+const GIT_AVAIL_CACHE = new Map<string, { at: number; ok: boolean }>()
+
+function fileSig(file: string): string {
+  try {
+    const s = fs.statSync(file)
+    return `${s.mtimeMs}:${s.size}`
+  } catch {
+    return '-'
+  }
+}
+
+/**
  * 文件内容哈希。**只读前 4 MB** ——
  * 成果文件通常几十 KB，真遇到超大文件也没必要为它读全盘。
  */
-function hashFile(file: string, limit = 4 * 1024 * 1024): string {
+function hashFileRaw(file: string, limit = 4 * 1024 * 1024): string {
   try {
     const fd = fs.openSync(file, 'r')
     try {
@@ -50,6 +68,15 @@ function hashFile(file: string, limit = 4 * 1024 * 1024): string {
   } catch {
     return ''
   }
+}
+
+function hashFile(file: string, limit = 4 * 1024 * 1024): string {
+  const sig = fileSig(file) + '|' + limit
+  const hit = CHANGES_HASH_CACHE.get(file)
+  if (hit && hit.sig === sig) return hit.hash
+  const hash = hashFileRaw(file, limit)
+  CHANGES_HASH_CACHE.set(file, { sig, hash })
+  return hash
 }
 
 export interface ChangeState {
@@ -83,16 +110,22 @@ function saveState(p: Paths, st: ChangeState): void {
 
 /** Git 是否可用（**只读探测**，绝不执行仓库内脚本、绝不写工作区）。 */
 export function gitAvailable(p: Paths): boolean {
+  const root = p.gitRoot || projectRoot(p)
+  const hit = GIT_AVAIL_CACHE.get(root)
+  if (hit && Date.now() - hit.at < 5000) return hit.ok
+  let ok = false
   try {
     const require = createRequire(import.meta.url)
     const { execFileSync } = require('node:child_process') as typeof import('node:child_process')
     const out = execFileSync('git', ['rev-parse', '--is-inside-work-tree'], {
-      cwd: p.gitRoot || projectRoot(p), timeout: 5000, stdio: 'pipe', windowsHide: true,
+      cwd: root, timeout: 5000, stdio: 'pipe', windowsHide: true,
     })
-    return String(out).trim().toLowerCase() === 'true'
+    ok = String(out).trim().toLowerCase() === 'true'
   } catch {
-    return false
+    ok = false
   }
+  GIT_AVAIL_CACHE.set(root, { at: Date.now(), ok })
+  return ok
 }
 
 export interface ChangeDiff {
@@ -129,7 +162,7 @@ export interface GitState {
 }
 
 /** 只读地取 git 状态（**不执行任何写仓库的命令**）。 */
-export function gitState(p: Paths): GitState {
+function gitStateRaw(p: Paths): GitState {
   // git 仓库可能在 projectRoot 的祖先或子目录（本项目就在 `_系统/发布副本/…`），
   // 用解析好的 gitRoot，找不到才退回 projectRoot（那会静默降级为 available:false）。
   const root = p.gitRoot || projectRoot(p)
@@ -201,6 +234,19 @@ export function snapshot(p: Paths): ChangeDiff {
 //
 // 另外它**0 处调用**，而下面 `peek()` 才是真正的只读版本（实现与注释一致）。
 // 所以直接删掉，不留「文档骗人」的 API。
+
+/** gitState 的 3 秒 TTL 缓存（子进程成本高，面板刷版本页时复用）。 */
+const GIT_STATE_CACHE = new Map<string, { at: number; value: GitState }>()
+
+/** 只读地取 git 状态（带 3 秒缓存）。 */
+export function gitState(p: Paths): GitState {
+  const root = p.gitRoot || projectRoot(p)
+  const hit = GIT_STATE_CACHE.get(root)
+  if (hit && Date.now() - hit.at < 3000) return hit.value
+  const value = gitStateRaw(p)
+  GIT_STATE_CACHE.set(root, { at: Date.now(), value })
+  return value
+}
 
 /** 只读地算差异，**不写快照**（面板展示用，不该有副作用）。 */
 export function peek(p: Paths): ChangeDiff {

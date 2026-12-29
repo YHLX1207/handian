@@ -81,7 +81,7 @@ export function rulesFile(p: Paths): string {
  *
  * 顺序：`<kbRoot>/90_工具/check.py` → 旧的 `项目根/知识库/90_工具/check.py`（兼容）。
  */
-export function checkScript(p: Paths): string {
+function checkScript(p: Paths): string {
   const byKb = path.join(p.kbRoot, '90_工具', 'check.py')
   if (fs.existsSync(byKb)) return byKb
   return path.join(projectRoot(p), '知识库', '90_工具', 'check.py')

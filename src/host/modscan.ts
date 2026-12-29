@@ -32,7 +32,7 @@ import type { Paths } from './paths.ts'
 import { projectRoot } from './paths.ts'
 
 /** 待处理输入车道。新译优先，旧路径只做兼容兜底。 */
-export function sourceDirs(p: Paths): string[] {
+function sourceDirs(p: Paths): string[] {
   const root = projectRoot(p)
   const dirs: string[] = []
   const newDir = path.join(root, '待处理', '新译')
@@ -373,7 +373,7 @@ export function listSources(p: Paths): string[] {
  * 最后一次性求出分化项 —— 这样跨文件的译法分歧也能被发现
  * （同一个词在 A 模组译 X、在 B 模组译 Y，同样值得进术语库）。
  */
-export function scanVariantsAll(p: Paths, only?: string[], limit = 60): SameEnDiffZh[] {
+function scanVariantsAll(p: Paths, only?: string[], limit = 60): SameEnDiffZh[] {
   const wanted = only?.length ? only : listSources(p)
   const acc = newVariantAcc()
   for (const f of wanted) {

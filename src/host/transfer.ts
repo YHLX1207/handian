@@ -276,7 +276,7 @@ export interface ImportResult {
  * **不是为了性能，是为了安全**：一次灌进来的东西如果全是错的，
  * 清理的代价比一条条导大得多。
  */
-export function checkLimits(db: Db, text: string, items: number): { ok: boolean; why: string } {
+function checkLimits(db: Db, text: string, items: number): { ok: boolean; why: string } {
   let maxDocs = 200
   let maxBytes = 2 * 1024 * 1024
   try {

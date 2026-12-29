@@ -58,7 +58,7 @@ function nowIso(): string {
   return new Date().toISOString()
 }
 /** 当前正文哈希（冲突检测的基线）。 */
-export function contentHash(db: Db, slug: string): string {
+function contentHash(db: Db, slug: string): string {
   const doc = getDoc(db, slug)
   return doc ? bodyHash(doc.body) : ''
 }

@@ -562,7 +562,7 @@ export function draftProfile(
 }
 
 
-export function draftMissing(
+function draftMissing(
   db: Db,
   p: Paths,
   opts: { dryRun?: boolean; actor?: string; force?: boolean } = {},

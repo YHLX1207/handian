@@ -65,7 +65,7 @@ function checkCacheKey(p: Paths, file: string, script: string): string {
 }
 
 /** 跑 check.py 并解析 JSON 结果（summary + 规则命中）。 */
-export function runCheckJson(p: Paths, file: string): CheckResult {
+function runCheckJson(p: Paths, file: string): CheckResult {
   const script = findCheckScript(p)
   if (!script) return { ok: null, detail: '找不到 check.py', summary: { error: 0, warn: 0, info: 0 }, results: [] }
   const cacheKey = checkCacheKey(p, file, script)
@@ -106,7 +106,7 @@ function parseCheck(text: string): CheckResult {
 }
 
 /** 读取一个译文 JSON 的全部叶子（按在文件中的嵌套顺序）。 */
-export function readLeaves(file: string): {
+function readLeaves(file: string): {
   data: Record<string, unknown>
   leaves: Array<{ key: string; domain: string; mod: string; en: string; zh: string }>
 } {
@@ -245,7 +245,7 @@ export function listAuditFiles(p: Paths): AuditFileInfo[] {
 }
 
 /** 把 edits（key → 新译文）写回文件（in place）。返回实际改了几条。 */
-export function applyEditsToFile(abs: string, edits: Record<string, unknown>): number {
+function applyEditsToFile(abs: string, edits: Record<string, unknown>): number {
   const raw = fs.readFileSync(abs, 'utf8').replace(/^\uFEFF/, '')
   const data = JSON.parse(raw) as Record<string, Record<string, Record<string, Record<string, unknown>>>>
   let applied = 0

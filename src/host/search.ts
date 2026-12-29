@@ -43,7 +43,7 @@ const KIND_WEIGHT: Record<string, number> = {
 const CONF_WEIGHT: Record<string, number> = { high: 2, medium: 1, low: 0 }
 
 /** 把查询串切成词（空格与全角空格都算分隔）。 */
-export function splitTerms(query: string): string[] {
+function splitTerms(query: string): string[] {
   return String(query ?? '')
     .replace(/\u3000/g, ' ')
     .split(' ')

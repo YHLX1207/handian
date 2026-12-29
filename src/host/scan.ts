@@ -251,7 +251,7 @@ export function checkCrossFile(
 }
 
 /** coverage：依据覆盖率。 */
-export function checkCoverage(
+function checkCoverage(
   entries: Entry[],
   terms: Set<string>,
   vanilla: Set<string>,
@@ -369,7 +369,7 @@ export function loadTerms(p: Paths): Map<string, Set<string>> {
 }
 
 /** 读多义词声明：en_lower 集合。 */
-export function loadPolysemy(p: Paths): Set<string> {
+function loadPolysemy(p: Paths): Set<string> {
   const out = new Set<string>()
   const f = path.join(p.kbRoot, '30_语料', '多义词.csv')
   if (!fs.existsSync(f)) return out

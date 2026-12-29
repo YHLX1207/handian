@@ -2,6 +2,24 @@
 
 本文件记录汉典（Handian）的**实质性变化**。格式按版本倒序，类型分组参考 Keep a Changelog。
 
+## 2.5.3 — 2026-12-29
+
+### 继续优化：changes 哈希缓存 + gitState 缓存 + 收敛内部导出
+
+- **`changes.ts`**：
+  - 文件哈希缓存（按 mtime/size）：版本页每次打开不再对 ~90 个成果文件重算 sha256；
+  - `gitAvailable` 5 秒缓存 + `gitState` 3 秒 TTL 缓存（子进程 cost ~230ms）；
+  - 实测 `/api/changes` 首次 305 ms → 之后 **2 ms**。
+- **收敛 13 个零引用导出**（改为模块内部函数，避免误当对外 API）：
+  `audit` 的 runCheckJson/readLeaves/applyEditsToFile、`modprofile.draftMissing`、
+  `rules.checkScript`、`scan.checkCoverage/loadPolysemy`、`search.splitTerms`、`transfer.checkLimits`、
+  `automode.inferTargetDir`、`modscan.sourceDirs/scanVariantsAll`、`review.contentHash`。
+- 同步发布副本 `AGENTS.md` 过期数字（8 标签页、7 项设置）。
+
+### 验证
+
+- **611 / 611** 测试、39 / 39 自检、0 lint error、parity 18/18；构建产物已同步安装副本。
+
 ## 2.5.2 — 2026-12-29
 
 ### 优化：look 缓存、审查条分页、死代码清理

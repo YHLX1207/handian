@@ -215,7 +215,7 @@ export function buildTm(p: Paths, excludeFile: string): Map<string, string> {
  * 兼容旧路径 `待汉化/`、`待校正/`；`待审查/` 自身也按子目录判断，
  * 其它路径默认落到 `待审查/新译`。
  */
-export function inferTargetDir(file: string): string {
+function inferTargetDir(file: string): string {
   const s = String(file).replace(/\\/g, '/')
   if (/(^|\/)待处理\/回流\//.test(s) || /(^|\/)待校正\//.test(s) || /(^|\/)待审查\/回流\//.test(s)) {
     return '待审查/回流'
