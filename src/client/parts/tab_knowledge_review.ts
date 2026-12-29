@@ -12,7 +12,7 @@
 
             h('button', {
 
-              key: s, type: 'button',
+              key: s, className: 'hd-btn', type: 'button',
 
               style: reviewStatus === s ? S.btnOn : S.btn,
 
@@ -146,6 +146,8 @@
 
                                 key: side,
 
+                                className: 'hd-btn',
+
                                 style: pick === side ? S.btnOn : S.btn,
 
                                 type: 'button',
@@ -258,7 +260,7 @@
 
                     h('div', { style: { ...S.meta, marginTop: '6px' } },
 
-                      '也可直接手改下面的正文。**不能留空**。'),
+                      '也可直接手改下面的正文。不能留空。'),
 
                     h('textarea', {
 
@@ -286,7 +288,7 @@
 
                         onClick: () => ask(
 
-                          '确认保留当前内容？候选会被结为「拒绝」，但日志会记下这是**处理过**的决定。',
+                          '确认保留当前内容？候选会被结为「拒绝」，但日志会记下这是处理过的决定。',
 
                           () => void doResolve('keep_current')),
 
@@ -633,4 +635,3 @@
           return content
 
         }
-

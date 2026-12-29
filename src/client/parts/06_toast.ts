@@ -97,6 +97,7 @@
       return h('div', { style: S_TOAST.host },
         items.map((item) => h('div', {
           key: item.id,
+          className: 'hd-toast',
           // 无障碍：错误用 alert/assertive（立刻播报），其余 status/polite
           role: item.kind === 'error' ? 'alert' : 'status',
           'aria-live': item.kind === 'error' ? 'assertive' : 'polite',
@@ -114,7 +115,7 @@
           }, TOAST_ICON[item.kind]),
           h('span', { style: S_TOAST.text }, item.text),
           h('button', {
-            type: 'button', style: S_TOAST.close,
+            type: 'button', className: 'hd-btn', style: S_TOAST.close,
             title: '关闭提示', 'aria-label': '关闭提示',
             onClick: () => removeToast(item.id),
           }, '✕'),

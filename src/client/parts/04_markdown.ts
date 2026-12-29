@@ -74,6 +74,17 @@
       const isHeading = (l: string): boolean => /^#{1,6}\s+/.test(l)
       const isQuote = (l: string): boolean => /^>\s?/.test(l)
       const isHr = (l: string): boolean => /^(-{3,}|\*{3,}|_{3,})$/.test(l.trim())
+      const isTableRow = (l: string): boolean => /^\s*\|.*\|\s*$/.test(l)
+      /** 表格分隔行：`|---|---|` / `| :--- | ---: |` 之类。 */
+      const isTableSep = (l: string): boolean =>
+        /^\s*\|[\s:|-]+\|\s*$/.test(l) && /-/.test(l)
+      /** 按未转义的 `|` 切单元格，首尾空壳去掉。 */
+      const splitRow = (l: string): string[] => {
+        const s = l.trim().replace(/^\|/, '').replace(/\|$/, '')
+        return s.split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, '|'))
+      }
+      const isTableStart = (idx: number): boolean =>
+        idx + 1 < lines.length && isTableRow(lines[idx]!) && isTableSep(lines[idx + 1]!)
 
       while (i < lines.length) {
         const line = lines[i]!
@@ -103,6 +114,30 @@
           continue
         }
 
+        // 表格：当前行是 |…| 且下一行是分隔行，才当表格吃
+        // （否则按普通段落，避免把正文里孤立的竖线当成表格）
+        if (isTableRow(line) && i + 1 < lines.length && isTableSep(lines[i + 1]!)) {
+          const head = splitRow(line)
+          i += 2
+          const rows: string[][] = []
+          while (i < lines.length && isTableRow(lines[i]!)) {
+            rows.push(splitRow(lines[i]!))
+            i++
+          }
+          const cell = (t: string, tag: string, ck: string, st: any): any =>
+            h(tag, { key: ck, style: st }, renderInline(t, ck, S))
+          blocks.push(h('div', { key, className: 'hd-scroll', style: S.mdTableWrap },
+            h('table', { style: S.mdTable },
+              h('thead', null,
+                h('tr', null, head.map((t, j) => cell(t, 'th', key + '-h' + j, S.mdTh)))),
+              rows.length
+                ? h('tbody', null,
+                    rows.map((r, ri) => h('tr', { key: key + '-r' + ri },
+                      head.map((_, j) => cell(r[j] ?? '', 'td', key + '-r' + ri + 'c' + j, S.mdTd)))))
+                : null)))
+          continue
+        }
+
         if (isQuote(line)) {
           const buf: string[] = []
           while (i < lines.length && isQuote(lines[i]!)) {
@@ -129,7 +164,7 @@
         const buf: string[] = []
         while (i < lines.length) {
           const l = lines[i]!
-          if (!l.trim() || /^\s*```/.test(l) || isHeading(l) || isQuote(l) || isList(l) || isHr(l)) break
+          if (!l.trim() || /^\s*```/.test(l) || isHeading(l) || isQuote(l) || isList(l) || isHr(l) || isTableStart(i)) break
           buf.push(l); i++
         }
         if (buf.length) {

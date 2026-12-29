@@ -35,7 +35,7 @@
                   `原 ${(doc.body || '').length} 字符 → 新 ${editBody.length} 字符`),
               ),
               h('div', { style: S.meta },
-                '**不改库**：编辑内容会作为 update 候选进入审查队列，' +
+                '不改库：编辑内容会作为 update 候选进入审查队列，' +
                 '提交时服务端会算结构化差异，你可以在「审查」里并排看再决定。'),
             )
           } else if (doc) {
@@ -130,19 +130,35 @@
                   value: query,
                   onChange: (e: any) => {
                     setQuery(e.target.value)
-                    if (e.target.value.trim()) void doSearch(e.target.value)
-                    else { setHits([]); void loadGroups() }
+                    scheduleSearch(e.target.value)
+                  },
+                  // 回车立即查（不等防抖）；先清掉待发计时器，避免查到旧值
+                  onKeyDown: (e: any) => {
+                    if (e.key === 'Enter' && query.trim()) {
+                      if (searchCtrl.timer) { clearTimeout(searchCtrl.timer); searchCtrl.timer = 0 }
+                      void doSearch(query)
+                    }
                   },
                 }),
                 query.trim()
                   ? h('button', {
                       className: 'hd-btn', style: S.btn, type: 'button',
-                      onClick: () => { setQuery(''); setHits([]); void loadGroups() },
+                      onClick: () => {
+                        setQuery('')
+                        if (searchCtrl.timer) { clearTimeout(searchCtrl.timer); searchCtrl.timer = 0 }
+                        searchCtrl.seq++
+                        setHits([])
+                        void loadGroups()
+                      },
                     }, '清除')
                   : null,
                 h('button', {
                   className: 'hd-btn', style: S.btn, type: 'button',
-                  onClick: () => { void loadGroups(); void doSearch(query) },
+                  onClick: () => {
+                    if (searchCtrl.timer) { clearTimeout(searchCtrl.timer); searchCtrl.timer = 0 }
+                    void loadGroups()
+                    if (query.trim()) void doSearch(query)
+                  },
                 }, '刷新'),
                 // 新建知识（面板早先只能改已有文档，没法新建）
                 h('button', {
@@ -180,6 +196,10 @@
                         value: newKind,
                         onChange: (e: any) => setNewKind(e.target.value),
                       }),
+                      // 早先 `list: 'hd-kinds'` 指向一个**不存在的 datalist** —— 浏览器不给任何候选
+                      h('datalist', { id: 'hd-kinds' },
+                        ...Object.keys(KIND_LABEL).map((k) =>
+                          h('option', { key: k, value: k }, KIND_LABEL[k]))),
                       h('span', { style: S.meta }, '如 issue / convention / decision / memory'),
                     ),
                     h('textarea', {

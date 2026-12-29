@@ -1,10 +1,10 @@
-﻿        function loadTabTools(): void {
+        function loadTabTools(): void {
           if (toolsTab === 'mod') loadTabMod()
           else if (toolsTab === 'diag') loadTabDiag()
         }
         function renderTabTools(): any {
           const subTab = (id: string, label: string, onClick: () => void): any => h('button', {
-            key: id, type: 'button',
+            key: id, className: 'hd-btn', type: 'button',
             style: toolsTab === id ? S.btnOn : S.btn,
             onClick: () => { setToolsTab(id); onClick() },
           }, label)

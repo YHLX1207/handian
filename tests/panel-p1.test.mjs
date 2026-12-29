@@ -29,7 +29,7 @@ test('概览页：KPI + 体检摘要 + 备份数，取 stats/scan/backups/storag
 test('版本与变更页：版本历史 + 变更区块（记录基线 / 重置）', () => {
   const t = fs.readFileSync(path.join(partsDir, 'tab_versions.ts'), 'utf8')
   assert.match(t, /变更（内容哈希）/); assert.match(t, /记录基线/); assert.match(t, /重置/)
-  assert.match(t, /判据是\*\*内容哈希\*\*/)
+  assert.match(t, /判据是内容哈希/)
 })
 
 test('知识候选队列（审查页子视图）：筛选（关键词 + 动作类型）、全选、每行勾选框', () => {

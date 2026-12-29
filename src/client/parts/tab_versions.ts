@@ -66,7 +66,7 @@
             h('div', { style: { marginTop: '10px', borderTop: '1px solid ' + T.divider, paddingTop: '10px' } },
               h('strong', null, '变更（内容哈希）'),
               h('div', { style: S.meta },
-                '判据是**内容哈希**（不是修改时间）—— 触碰文件、复制粘贴、Git 检出都会改时间但不改内容。'),
+                '判据是内容哈希（不是修改时间）—— 触碰文件、复制粘贴、Git 检出都会改时间但不改内容。'),
               h('div', { style: S.bar },
                 h('button', { className: 'hd-btn', style: S.btn, type: 'button', onClick: () => void loadChanges() }, '刷新'),
                 h('button', {

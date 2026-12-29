@@ -113,7 +113,10 @@
               q ? h('button', { className: 'hd-btn', style: S.btn, type: 'button', onClick: () => setSettingsQuery('') }, '清除') : null,
               h('span', { style: S.meta }, `显示 ${visible.length} / ${settings.length} 项`),
             ),
-            ...groups.map((g) => {
+            // settings 尚未拿到且没报错 → 骨架屏（区分「加载中」与「真的为空」）
+            ...(!settings.length && !err
+              ? [Skeleton(S, 3, '正在加载设置项')]
+              : groups.map((g) => {
               const items = visible.filter((it: any) => groupOf(String(it.key)) === g)
               const collapsed = settingsCollapsed.includes(g) && !q
               return h('div', { key: 'g-' + g, style: { marginTop: '6px' } },
@@ -121,11 +124,12 @@
                   className: 'hd-btn', type: 'button',
                   style: { ...S.bar, background: 'transparent', border: 'none', padding: '4px 0', cursor: 'pointer', color: T.text, width: '100%', justifyContent: 'flex-start' },
                   'aria-expanded': !collapsed,
+                  'aria-label': (collapsed ? '展开分组 ' : '折叠分组 ') + g,
                   onClick: () => toggleGroup(g),
                 }, (collapsed ? '▸ ' : '▾ ') + g + '（' + items.length + '）'),
                 collapsed ? null : items.map(setRow),
               )
-            }),
+            })),
           )
           content = h('div', { key: 'se', style: { display: 'flex', flexDirection: 'column', gap: '8px' } },
             h('div', { style: S.meta }, '设置（改完立即生效）'),
@@ -201,7 +205,7 @@
             h('div', { style: { marginTop: '8px' } },
               h('strong', null, '多知识库'),
               h('div', { style: S.meta },
-                '注册表在知识库根（hd-kbs.yml）。**只登记不复制** —— 每篇知识只有一份正文；' +
+                '注册表在知识库根（hd-kbs.yml）。只登记不复制 —— 每篇知识只有一份正文；' +
                 '跨库检索是分别读、合并结果。'),
             ),
             kbs.length
@@ -326,7 +330,7 @@
             h('div', { style: { marginTop: '8px' } },
               h('strong', null, '备份与恢复'),
               h('div', { style: S.meta },
-                '备份的是**派生态**（索引/审查/版本/指纹）。恢复前会自动再备份一份当前状态，' +
+                '备份的是派生态（索引/审查/版本/指纹）。恢复前会自动再备份一份当前状态，' +
                 '恢复错了用那份再恢复即可。'),
             ),
             h('div', { style: S.bar },
@@ -408,7 +412,7 @@
 
         function renderTabSettings(): any {
           const subTab = (id: string, label: string): any => h('button', {
-            key: id, type: 'button',
+            key: id, className: 'hd-btn', type: 'button',
             style: settingsTab === id ? S.btnOn : S.btn,
             onClick: () => setSettingsTab(id),
           }, label)

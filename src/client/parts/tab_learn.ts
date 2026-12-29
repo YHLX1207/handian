@@ -21,7 +21,7 @@
                         ? `把勾选的 ${pickedN} 条写进 terms_manual.csv？\n\n已存在的会自动跳过；写入保留原文件 BOM 与换行风格。`
                         : `把这批候选写进 terms_manual.csv？\n\n` +
                           `会新增 ${wouldAdd} 条，跳过已存在的 ${w.skipped ?? 0} 条。\n` +
-                          `写入会**保留原文件的 BOM 状态与换行风格**，只追加行。\n\n` +
+                          `写入会保留原文件的 BOM 状态与换行风格，只追加行。\n\n` +
                           `写完记得跑：python build.py 重建 terms.csv，再跑三个目录回归。`,
                       () => void (pickedN > 0 ? applyLearn(learnPick) : applyLearn()),
                     ),

@@ -73,7 +73,14 @@ function hashFileRaw(file: string, limit = 4 * 1024 * 1024): string {
 function hashFile(file: string, limit = 4 * 1024 * 1024): string {
   const sig = fileSig(file) + '|' + limit
   const hit = CHANGES_HASH_CACHE.get(file)
-  if (hit && hit.sig === sig) return hit.hash
+  // ⚠️ 只有「签名一致且文件已稳定 2 秒」才复用缓存。
+  // 本机时钟粒度下，同尺寸文件在同一毫秒内改了又改回，mtime/size 完全不变 ——
+  // 只看签名会把旧哈希当成新内容（kbs.test 实测踩中）。新鲜文件一律重算。
+  let fresh = false
+  try {
+    fresh = Date.now() - fs.statSync(file).mtimeMs < 2000
+  } catch { fresh = true }
+  if (!fresh && hit && hit.sig === sig) return hit.hash
   const hash = hashFileRaw(file, limit)
   CHANGES_HASH_CACHE.set(file, { sig, hash })
   return hash

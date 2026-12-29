@@ -9,6 +9,16 @@
         // 知识
         const [query, setQuery] = useState('')
         const [hits, setHits] = useState<Hit[]>([])
+        /**
+         * 知识搜索的防抖/竞态控制（2026-12-29 加）。
+         *
+         * 早先 `onChange` 每敲一个键就发一次 `/api/search`：中文输入法拼字时
+         * 每个候选字都会触发；而且**没有顺序保护** —— 快速输入时先发的请求
+         * 若后返回，会把新结果覆盖成旧的。这里用 `useState` 持一个可变对象
+         * （`useRef` 在测试的迷你 React 里没有），`timer` 做 250ms 防抖，
+         * `seq` 用来丢弃过期响应。
+         */
+        const [searchCtrl] = useState<{ timer: ReturnType<typeof setTimeout> | 0; seq: number }>({ timer: 0, seq: 0 })
         /** 分类浏览：一次拿全的分组数据（含空分类） */
         const [kbGroups, setKbGroups] = useState<any[]>([])
         /** 当前选中的分类（'all' = 全部）。分类是一排胶囊，点一下切换。 */
@@ -205,17 +215,35 @@
 
         // ── 取数动作 ──────────────────────────────────────────────
 
-        const doSearch = useCallback((q: string) => guard(async () => {
-          const d = await api('/handian/api/search', { q, limit: '40' })
-          setHits(d.results || [])
-          setDoc(null)
-        }), [guard])
-
         /** 拉分类分组的全部知识（一次请求）。 */
         const loadGroups = useCallback(() => guard(async () => {
           const d = await api('/handian/api/list', { group: '1' })
           setKbGroups(d.groups || [])
         }), [guard])
+
+        const doSearch = useCallback((q: string) => guard(async () => {
+          const seq = ++searchCtrl.seq
+          const d = await api('/handian/api/search', { q, limit: '40' })
+          // 过期响应（后面又发了更新的查询）直接丢弃，不覆盖新结果
+          if (seq !== searchCtrl.seq) return
+          setHits(d.results || [])
+          setDoc(null)
+        }), [guard, searchCtrl])
+
+        /** 输入防抖：停 250ms 再查；清空时立即清结果并回到分类浏览。 */
+        const scheduleSearch = useCallback((value: string) => {
+          if (searchCtrl.timer) { clearTimeout(searchCtrl.timer); searchCtrl.timer = 0 }
+          if (!value.trim()) {
+            searchCtrl.seq++           // 让在途请求作废
+            setHits([])
+            void loadGroups()
+            return
+          }
+          searchCtrl.timer = setTimeout(() => {
+            searchCtrl.timer = 0
+            void doSearch(value)
+          }, 250)
+        }, [searchCtrl, doSearch, loadGroups])
 
         const openDoc = useCallback((slug: string) => guard(async () => {
           const d = await api('/handian/api/doc', { slug })
@@ -1018,7 +1046,7 @@
         const toast = h(ToastHost, { key: 'hd-toast' })
 
         if (initialOpen) {
-          return h('div', { style: S.page }, [
+          return h('div', { className: 'hd-page', style: S.page }, [
             css,
             h('div', { style: S.pageHead }, [head, tabs]),
             h('div', { className: 'hd-scroll', style: S.pageScroll },
@@ -1028,7 +1056,7 @@
         }
 
         // 紧凑模式：保持原来那个小盒子（这个槽位空间很小）
-        return h('div', { style: S.wrap }, [css, head, tabs, ...inner, toast])
+        return h('div', { className: 'hd-page', style: S.wrap }, [css, head, tabs, ...inner, toast])
       }
     }
 

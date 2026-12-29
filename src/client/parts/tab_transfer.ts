@@ -4,7 +4,7 @@
             h('div', { style: S.card },
               h('strong', null, '导入'),
               h('div', { style: S.meta },
-                'Markdown 或 JSON。**默认落草稿**；同名跳过；同正文异 slug 也判重。先预演再导入。'),
+                'Markdown 或 JSON。默认落草稿；同名跳过；同正文异 slug 也判重。先预演再导入。'),
               h('textarea', {
                 className: 'hd-field',
                 style: S.textarea, value: importText,
@@ -46,7 +46,7 @@
             h('div', { style: S.card },
               h('strong', null, '按磁盘 .md 重建索引'),
               h('div', { style: S.meta },
-                '把磁盘上的知识文件**当新知识导入**（走审查、落草稿）。与粘贴导入不同：' +
+                '把磁盘上的知识文件当新知识导入（走审查、落草稿）。与粘贴导入不同：' +
                 '它读 `50_知识` / `10_规范` 等目录的 `.md`，适合手工改坏后按文件重建。先预演再导入。'),
               h('div', { style: S.bar },
                 h('button', {

@@ -290,6 +290,13 @@
   50%      { opacity: 0.35; }
 }
 .hd-skeleton { animation: hd-skeleton-pulse 1.5s ease-in-out infinite; }
+@keyframes hd-toast-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hd-toast { animation: none !important; }
+}
 @media (prefers-reduced-motion: reduce) {
   .hd-btn, .hd-row, .hd-field { transition: none !important; }
   .hd-btn:not(:disabled):active { transform: none; }
@@ -553,6 +560,21 @@
         },
         mdLink: { color: T.link, textDecoration: 'underline', textUnderlineOffset: '2px' },
         mdHr: { border: 'none', margin: '16px 0', borderTop: '1px solid ' + T.divider },
+        // ── Markdown 表格（知识正文里实测 200+ 行表格，早先只按段落原样吐出）──
+        mdTableWrap: {
+          margin: '8px 0', overflowX: 'auto' as const,
+          borderRadius: T.rLg, border: hairline,
+        },
+        mdTable: { borderCollapse: 'collapse' as const, width: '100%', font: T.mdBase },
+        mdTh: {
+          padding: '7px 10px', font: T.f13b, whiteSpace: 'nowrap' as const,
+          textAlign: 'left' as const, background: T.raise,
+          borderBottom: '1px solid ' + T.divider,
+        },
+        mdTd: {
+          padding: '6px 10px', textAlign: 'left' as const, verticalAlign: 'top' as const,
+          borderBottom: hairline,
+        },
 
         // ── diff ──
         diffBox: {
@@ -608,6 +630,9 @@
           padding: '10px 12px', borderRadius: T.rLg, marginBottom: '10px',
           background: 'color-mix(in srgb, ' + T.warn + ' 10%, transparent)',
           border: '1px solid color-mix(in srgb, ' + T.warn + ' 38%, transparent)',
+          // 固定在滚动视口顶部：在列表底部点「删除/恢复/迁移」时也能看到确认条
+          position: 'sticky' as const, top: '4px', zIndex: 5,
+          backdropFilter: 'blur(6px)',
         },
         /**
          * **空态**：虚线框 + 居中灰字，语义是「确实没有」。

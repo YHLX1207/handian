@@ -21,6 +21,12 @@
 
           if (modTab === 'domain') {
             const t = modscanData?.totals || {}
+            const domCount = new Map<string, number>()
+            for (const b of (modscanData?.byFile || [])) {
+              for (const d of (b.domains || [])) domCount.set(d, (domCount.get(d) ?? 0) + 1)
+            }
+            const domTop = [...domCount.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8)
+            const variants = modscanData?.sameEnDiffZh || []
             content = h('div', { key: 'mdom', style: { display: 'flex', flexDirection: 'column', gap: '6px' } },
               subBar,
               modscanData
@@ -29,8 +35,19 @@
                       h('span', { style: S.pill }, `已译 ${t.translated ?? 0}`),
                       h('span', { style: S.pillMod }, `未译 ${t.missing ?? 0}`),
                       h('span', { style: S.meta }, `文件 ${(modscanData.byFile || []).length} 个`),
+                      h('span', { style: S.meta }, `同英文不同译 ${variants.length} 组`),
+                      h('button', {
+                        className: 'hd-btn', style: S.btn, type: 'button',
+                        onClick: () => { setTab('scan'); setScanExtraTab('domain') },
+                      }, '看完整界面域分析'),
                     ),
-                    h('div', { style: S.meta }, '界面域分布与同英文不同译文见「体检 → 界面域」。'),
+                    domTop.length
+                      ? h('div', { style: S.bar },
+                          ...domTop.map(([d, n]) =>
+                            h('span', { key: d, style: S.pill }, `${d} ${n}`)),
+                        )
+                      : h('div', { style: S.meta }, '暂无界面域分布数据。'),
+                    h('div', { style: S.meta }, '完整列表（跨域撞词 / 同英文不同译）在「体检 → 界面域」。'),
                   )
                 : Skeleton(S, 2, '正在分析界面域'),
             )

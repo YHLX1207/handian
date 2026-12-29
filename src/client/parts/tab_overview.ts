@@ -38,6 +38,14 @@
                   className: 'hd-btn', style: S.btn, type: 'button',
                   onClick: () => void loadTabOverview(),
                 }, '刷新'),
+                h('button', {
+                  className: 'hd-btn', style: S.btn, type: 'button',
+                  onClick: () => setTab('scan'),
+                }, '去体检'),
+                h('button', {
+                  className: 'hd-btn', style: S.btn, type: 'button',
+                  onClick: () => setTab('review'),
+                }, '去审查'),
               ),
               scan
                 ? h('div', { style: S.bar },

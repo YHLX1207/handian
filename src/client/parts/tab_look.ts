@@ -5,7 +5,7 @@
           let content: any = null
           const subTab = (id: string, label: string, onClick: () => void): any => {
             return h('button', {
-              key: id, type: 'button',
+              key: id, className: 'hd-btn', type: 'button',
               style: lookTab === id ? S.btnOn : S.btn,
               onClick: () => { setLookTab(id); onClick() },
             }, label)
