@@ -12,6 +12,14 @@ import path from 'node:path'
 import { type ToolCtx, OUTPUT, str, num } from './shared.ts'
 import { assertSafePath } from './shared.ts'
 
+function fsRead(p: string): string {
+  return fs.readFileSync(p, 'utf8')
+}
+function fsWrite(p: string, text: string): void {
+  fs.mkdirSync(path.dirname(p), { recursive: true })
+  fs.writeFileSync(p, text, 'utf8')
+}
+
 export function registerOpsTools(ctx: ToolCtx): void {
   const { reg, runtime } = ctx
   // ── 多知识库 ─────────────────────────────────────────────────────

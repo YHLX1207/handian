@@ -11,6 +11,7 @@ import path from 'node:path'
 import os from 'node:os'
 import { type ToolCtx, OUTPUT, str, num } from './shared.ts'
 import { assertSafePath } from './shared.ts'
+import { assertWritable, resolveScope } from '../scope.ts'
 import { findCheckScript } from '../automode.ts'
 
 export function registerModTools(ctx: ToolCtx): void {
@@ -254,7 +255,7 @@ export function registerModTools(ctx: ToolCtx): void {
       }
 
       try {
-        const { runAuto } = await import('./automode.ts')
+        const { runAuto } = await import('../automode.ts')
         const r = await runAuto(
           rt.paths,
           {

@@ -15,10 +15,10 @@ Project Zomboid B42 模组汉化的**知识库 + 确定性门禁 + 审核流**�
 
 | 项 | 当前 |
 |---|---|
-| 版本 | **2.6.0** |
-| 测试 | **609 / 609**（`node --test "tests/**/*.test.mjs"`） |
+| 版本 | **2.6.1** |
+| 测试 | **624 通过 / 6 跳过 / 0 失败**（共 630 项；6 项依赖本机真实知识库，无数据环境自动跳过） |
 | 自检 / 静态检查 / 对照 | 39 / 39 · 0 error · 18 / 18 |
-| CI | Node **22 & 24** 双矩阵，`build → lint → selfcheck → tests → parity` |
+| CI | Node **22 & 24** 双矩阵，`build → lint → typecheck → selfcheck → tests → parity` |
 | 规模 | 25 个 agent 工具 · 48 条 HTTP 路由 · 8 个面板标签页 |
 | 运行时依赖 | **零第三方依赖**（Node 内置 `stripTypeScriptTypes` + `node:sqlite`） |
 
@@ -169,15 +169,15 @@ dsh plugin --profile desktop add file:<本包目录或 .tgz>
 ```powershell
 node scripts/build.mjs               # 构建 src/ → lib/
 node scripts/lint.mjs                # 零依赖静态检查
-node --test "tests/**/*.test.mjs"    # 611 项测试
+node --test "tests/**/*.test.mjs"    # 630 项（624 通过 / 6 跳过 / 0 失败）
 node scripts/selfcheck.mjs           # 39 项插件清单审计
 node tests/parity.mjs                # 18 项对照基线
 node tests/parity.mjs --save         # 数据确认变了才刷新基线
-pnpm typecheck                       # 可选：tsc --noEmit（需先 pnpm install）
+npm run typecheck                   # tsc --noEmit（CI 必跑，0 error）
 ```
 
 CI：`.github/workflows/ci.yml`，Node 22 / 24 矩阵，步骤为
-`build → lint → selfcheck → tests → parity`。
+`build → lint → typecheck → selfcheck → tests → parity`。
 无知识库数据的机器（CI/新装）上，依赖本机数据的少数用例会自动跳过。
 
 ## 文档

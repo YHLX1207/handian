@@ -201,7 +201,7 @@ export function upsertDoc(db: Db, doc: Doc, hash = bodyHash(doc.body)): void {
      * `kind` 与 `ref` 同理兜底：P6 里它们是必填，但数据可能来自旧文件或
      * 手工构造的候选 —— 不该让一条脏来源把整次批准搞崩。
      */
-    const kind = typeof s.kind === 'string' && s.kind !== '' ? s.kind : 'file'
+    const kind = typeof s.kind === 'string' && (s.kind as string) !== '' ? s.kind : 'file'
     const ref = s.ref === undefined || s.ref === null ? '' : String(s.ref)
     const locator = typeof s.locator === 'string' ? s.locator : ''
     db.prepare(

@@ -21,7 +21,7 @@ import type { RouteSpec } from '../route.ts'
  */
 const CLIENT_REPORT_MAX_LINES = 2000
 
-export function routes_panel(rt: () => Runtime, q: (req: { query?: Record<string, string> }, k: string) => string): RouteSpec[] {
+export function routes_panel(rt: () => Runtime, q: (req: { query?: Record<string, string> }, k: string) => string, ctx?: unknown): RouteSpec[] {
   return [
     {
       method: 'GET',

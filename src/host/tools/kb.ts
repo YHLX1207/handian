@@ -8,7 +8,7 @@ import { add as feedbackAdd, currentSentiment as feedbackSentiment, recent as fe
 import { peek as changePeek, reset as changeReset, snapshot as changeSnapshot, stats as changeStats } from '../changes.ts'
 import { read as readSettings } from '../settings.ts'
 import { type ToolCtx, OUTPUT, str, num } from './shared.ts'
-import { resolveScope } from '../scope.ts'
+import { resolveScope, assertWritable } from '../scope.ts'
 
 export function registerKbTools(ctx: ToolCtx): void {
   const { reg, runtime } = ctx

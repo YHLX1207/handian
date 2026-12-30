@@ -19,7 +19,7 @@ import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import type { Paths } from './paths.ts'
 import { projectRoot } from './paths.ts'
-import { walkEntries } from './scan.ts'
+import { walkEntries, type Entry } from './scan.ts'
 import { checkInvariants, renderInvariants, summarize, type InvariantReport } from './invariants.ts'
 import { checkStyle, renderStyle, summarizeStyle, type StyleReport } from './stylist.ts'
 import {
@@ -192,7 +192,7 @@ export function buildTm(p: Paths, excludeFile: string): Map<string, string> {
       if (path.resolve(full) === path.resolve(excludeFile)) continue
       try {
         const doc = readDoc(full)
-        const es: Array<{ en: string; zh: string; key: string }> = []
+        const es: Entry[] = []
         walkEntries(doc, es, f)
         for (const e of es) {
           const en = e.en.trim()
@@ -563,8 +563,14 @@ export async function runAuto(
   const targetDir = requestedDir && requestedDir !== '待审查'
     ? requestedDir
     : inferTargetDir(opts.file)
-  if (targetDir === '已上传' || targetDir.startsWith('已上传/')) {
+  if (targetDir === '已上传' || targetDir.startsWith('已上传/') || targetDir.startsWith('已上传\\')) {
     throw Object.assign(new Error('不允许自动写入「已上传」'), { code: 'REFUSED_UPLOADED' })
+  }
+  const rootAbs = path.resolve(projectRoot(p))
+  const targetAbs = path.resolve(rootAbs, targetDir)
+  const relTarget = path.relative(rootAbs, targetAbs)
+  if (relTarget.startsWith('..') || path.isAbsolute(relTarget)) {
+    throw Object.assign(new Error(`目标目录越界：${targetDir}（只允许项目根内目录）`), { code: 'PATH_FORBIDDEN' })
   }
   const now = deps.now ?? (() => new Date().toISOString())
 
@@ -789,7 +795,7 @@ export async function runAuto(
   // ── 落盘 ──────────────────────────────────────────────────
   const canWrite = dryRun === false && checkOk === true
   if (canWrite) {
-    const dir = path.join(projectRoot(p), targetDir)
+    const dir = targetAbs
     fs.mkdirSync(dir, { recursive: true })
     output = path.join(dir, path.basename(abs))
     // 备份旧文件（若已存在）

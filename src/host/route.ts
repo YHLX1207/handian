@@ -31,9 +31,8 @@ export interface RouteSpec {
 export function buildRoutes(rt: () => Runtime, ctx?: unknown): RouteSpec[] {
   const q = (req: { query?: Record<string, string> }, k: string): string =>
     String(req.query?.[k] ?? '')
-  void ctx
   return [
-    ...routes_panel(rt, q),
+    ...routes_panel(rt, q, ctx),
     ...routes_review(rt, q),
     ...routes_kb(rt, q),
     ...routes_mod(rt, q),

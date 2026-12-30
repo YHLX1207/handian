@@ -2,6 +2,28 @@
 
 本文件记录汉典（Handian）的**实质性变化**。格式按版本倒序，类型分组参考 Keep a Changelog。
 
+## 2.6.1 — 2026-12-30
+
+### 修复 2.1.0 拆分遗留的运行时回归 + CI 接入类型检查
+
+- **修复 6 个运行时失效入口**（拆 `tools` / `route` 时漏 import、动态 import 相对路径写错、`ctx` 未透传导致）：
+  - `hd_propose`：`tools/kb.ts` 补 `assertWritable` 导入（此前报 `assertWritable is not defined` 并包成 `SCOPE_FORBIDDEN`）；
+  - `hd_auto`：`tools/mod.ts` 补 `assertWritable` / `resolveScope` 导入，动态导入改为 `../automode.ts`（此前 `ERR_MODULE_NOT_FOUND`）；
+  - `POST /api/auto`：`routes/mod.ts` 动态导入改为 `../automode.ts`；
+  - `hd_export`（指定 slug + `out`）：`tools/ops.ts` 补 `fsWrite`（`fs.mkdirSync` + `fs.writeFileSync`）；
+  - `hd_import`（`file`）：`tools/ops.ts` 补 `fsRead`（`fs.readFileSync`）；
+  - `/api/diagnose` workspace 分区：`route.ts` 将 `ctx` 传入 `routes_panel`，`routes_panel` 增加 `ctx` 参数（此前 catch 后报 `ctx is not defined`）。
+- **CI 增加 `tsc --noEmit`**：`tsconfig.json` 排除非完整模块的 `src/client/parts` 片段，`tsc` 全量检查 `src/`（host + client 入口）**0 error**。
+- **补齐审核状态守卫**：`review.ts` 的 `decide()` 校验候选存在（`NOT_FOUND`）且只能由 `pending` / `conflict` 流转（否则抛 `ALREADY_DECIDED`），已批准候选不再能被 `reject` 翻成 rejected，也不对不存在的 id 写日志。
+- **`targetDir` 边界**：`automode.ts` 用 `path.resolve` + `path.relative` 限制在项目根内，拒绝 `../` 越界（`PATH_FORBIDDEN`）。
+- **其余类型修正**：`automode.ts` TM 构建数组类型对齐 `Entry[]`、`routes/mod.ts` 修复 `ok` 重复展开覆盖、`store.ts` 消除 `kind !== ''` 字面量类型报错。
+- **新增 `tests/handlers-smoke.test.mjs`（6 项）**：在临时库 + 桩 `check.py` 下真实调用上述工具处理器与路由（此前相关测试只匹配源码字符串，无数据环境下 `runAuto` 测试跳过）。
+- 同步 README / PORTFOLIO / ARCHITECTURE 过期数字（路由 41→48、测试 609/611/569→624 通过·6 跳过、修正“未拆分”表述）。
+
+### 验证
+
+- **624 通过 / 6 跳过 / 0 失败**（共 630 项）、**tsc 0 error**、39 / 39 自检、0 lint error；parity 需本机真实语料数据才能判定，本次无数据环境未作为通过依据。
+
 ## 2.6.0 — 2026-12-29
 
 ### 面板 UI 打磨（交互反馈 / Markdown 表格 / 文案清理）
@@ -24,7 +46,7 @@
 
 ### 验证
 
-- **624 / 624** 测试、39 / 39 自检、0 lint error、parity 18/18；构建产物已同步安装副本。
+- **618 通过 / 6 跳过 / 0 失败**（共 624 项）、39 / 39 自检、0 lint error、parity 18/18；构建产物已同步安装副本。
 
 ## 2.5.3 — 2026-12-29
 

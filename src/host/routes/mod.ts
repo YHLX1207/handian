@@ -100,7 +100,7 @@ export function routes_mod(rt: () => Runtime, q: (req: { query?: Record<string, 
             const out = modProfileDraft(r.db, r.paths, file, {
               dryRun: q(req, 'dryRun') !== '0', actor: 'web',
             })
-            return { ok: true, ...out }
+            return { ...out, ok: true }
           }
           return { ok: false, error: `未知 action：${act}` }
         } catch (e) {
@@ -149,7 +149,7 @@ export function routes_mod(rt: () => Runtime, q: (req: { query?: Record<string, 
           }
         }
         try {
-          const { runAuto } = await import('./automode.ts')
+          const { runAuto } = await import('../automode.ts')
           const out = await runAuto(
             r.paths,
             {
@@ -348,7 +348,7 @@ export function routes_mod(rt: () => Runtime, q: (req: { query?: Record<string, 
         try {
           const out = auditFile(r.paths, file)
           if (!out.ok) return out
-          return { ok: true, ...out }
+          return { ...out, ok: true }
         } catch (e) { return { ok: false, error: (e as Error).message } }
       },
     },

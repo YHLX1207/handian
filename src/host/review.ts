@@ -149,6 +149,11 @@ function logEntry(db: Db, proposalId: string, action: string, note: string, acto
   ).run(proposalId, action, note, actor, nowIso())
 }
 function decide(db: Db, id: string, status: string, note: string, actor: string): Proposal {
+  const cur = getProposal(db, id)
+  if (!cur) throw new ReviewError('NOT_FOUND', `没有候选 ${id}`)
+  if (cur.status !== 'pending' && cur.status !== 'conflict') {
+    throw new ReviewError('ALREADY_DECIDED', `候选已是 ${cur.status}，不能改为 ${status}`)
+  }
   db.prepare(
     'UPDATE proposals SET status = ?, decided_at = ?, decided_by = ? WHERE id = ?',
   ).run(status, nowIso(), actor, id)
