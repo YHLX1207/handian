@@ -16,8 +16,10 @@
  *
  * 用法
  * ----
- *   node tests/parity.mjs          跑对照（指纹不符会提示重新基线）
- *   node tests/parity.mjs --save   把当前值记为**新基线**（数据确实变了时才用）
+ *   node tests/parity.mjs             本机真实数据对照（指纹不符会提示重新基线）
+ *   node tests/parity.mjs --save      把当前值记为**新基线**（数据确实变了时才用）
+ *   node tests/parity.mjs --fixture   CI 固定小数据集对照：数据恒定，值漂移必 exit 1
+ *   node tests/parity.mjs --fixture --save   仅在确认修改了 fixture 后刷新 fixture 基线
  *
  * ⚠️ `--save` 会把当前值当成正确值。**只在确认数据变化是预期的之后才用**——
  *    否则会把「代码漂了」当成新标准固化下来。
@@ -25,12 +27,15 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
+import os from 'node:os'
 import { fileURLToPath } from 'node:url'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.dirname(HERE)
 const LIB = path.join(ROOT, 'lib', 'host')
-const GOLDEN = path.join(HERE, 'parity.golden.json')
+const FIXTURE = process.argv.includes('--fixture')
+const FIX_SRC = path.join(HERE, 'fixtures', 'parity-data')
+const GOLDEN = path.join(HERE, FIXTURE ? 'parity.fixture.golden.json' : 'parity.golden.json')
 const imp = (rel) => import('file:///' + path.join(LIB, rel).replace(/\\/g, '/'))
 
 const SAVE = process.argv.includes('--save')
@@ -46,7 +51,16 @@ const SAVE = process.argv.includes('--save')
  * 改为直接问 `resolvePaths()`（与插件运行时同源），位置怎么变都不漂。
  */
 const { resolvePaths: _rp, projectRoot: _proot } = await imp('paths.js')
-const _P = _rp()
+// --fixture 模式把仓库内固定小数据集复制到临时目录运行，不写脏工作区、不碰默认知识库
+let FIX_TMP = null
+let FIX_CFG = {}
+if (FIXTURE) {
+  FIX_TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'hd-parity-fix-'))
+  fs.cpSync(path.join(FIX_SRC, 'kb'), path.join(FIX_TMP, 'kb'), { recursive: true })
+  fs.cpSync(path.join(FIX_SRC, 'proj'), path.join(FIX_TMP, 'proj'), { recursive: true })
+  FIX_CFG = { kbRoot: path.join(FIX_TMP, 'kb'), projectRoot: path.join(FIX_TMP, 'proj') }
+}
+const _P = _rp(FIX_CFG)
 const KB = _P.kbRoot
 const PROJ = _proot(_P)
 
@@ -100,7 +114,7 @@ const prepMod = await imp('prep.js')
 
 // 复用上面已解析的 _P（与指纹用的是同一份，避免两次解析不一致）
 const p = _P
-const rt = getRuntime({})
+const rt = getRuntime(FIXTURE ? FIX_CFG : {})
 const values = {}
 const record = (name, v, note = '') => { values[name] = { value: String(v), note } }
 
@@ -173,6 +187,11 @@ const record = (name, v, note = '') => { values[name] = { value: String(v), note
 resetRuntime()
 
 const fp = fingerprint()
+if (FIX_TMP) { try { fs.rmSync(FIX_TMP, { recursive: true, force: true }) } catch { /* 清不掉无碍 */ } }
+if (FIXTURE && fp.files === 0) {
+  console.error('\n  🔴 fixture 模式输入文件为 0 —— 禁止空转通过。')
+  process.exit(1)
+}
 
 // ── 与金标准比对 ────────────────────────────────────────────────────
 
@@ -181,7 +200,7 @@ if (SAVE) {
     at: new Date().toISOString(),
     fingerprint: fp.hash,
     files: fp.files,
-    note: 'TS 版对照基线。值变了先看指纹：指纹不变=代码漂了；指纹变了=数据变了。',
+    note: FIXTURE ? 'CI fixture 固定小数据集基线：输入恒定，任何值变化都视为代码漂移。' : 'TS 版对照基线。值变了先看指纹：指纹不变=代码漂了；指纹变了=数据变了。',
     rows: values,
   }
   fs.writeFileSync(GOLDEN, JSON.stringify(out, null, 1) + '\n', 'utf8')
@@ -220,7 +239,7 @@ console.log('')
 console.log(`  ${rows.length} 项对照，${pass} 一致，${diffs.length} 不一致`)
 console.log(`  数据指纹：${fpSame ? '与基线一致' : '**已变**'}（${golden.fingerprint} → ${fp.hash}，${fp.files} 个输入文件）`)
 
-if (!diffs.length && !missing.length) {
+if (FIXTURE ? (fpSame && !diffs.length && !missing.length) : (!diffs.length && !missing.length)) {
   console.log('')
   console.log('  ✅ 输出与基线一致。')
   if (!fpSame) {
@@ -231,7 +250,11 @@ if (!diffs.length && !missing.length) {
 }
 
 console.log('')
-if (!fpSame) {
+if (FIXTURE) {
+  // fixture 数据由仓库固定，任何指纹或结果变化都不允许放行（防 CI 空转）
+  console.log('  🔴 fixture 基线不符（指纹一致=%s，差异 %d 项）：视为代码或 fixture 漂移，禁止通过。', fpSame, diffs.length)
+  console.log('     若是刻意修改了 fixture 输入，确认预期后跑 node tests/parity.mjs --fixture --save。')
+} else if (!fpSame) {
   console.log('  ⚠️ **数据变了**，所以这 %d 项差异**无法判定是代码漂了还是数据变了**。', diffs.length)
   console.log('     确认数据变化是预期的之后，跑 --save 重新基线，然后再跑一次看是否稳定。')
 } else {
@@ -239,4 +262,4 @@ if (!fpSame) {
   console.log('     请先查清根因，**不要直接 --save**（那会把 bug 固化成新标准）。')
 }
 console.log('')
-process.exit(fpSame ? 1 : 0)
+process.exit(FIXTURE ? 1 : (fpSame ? 1 : 0))

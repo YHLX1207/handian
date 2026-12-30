@@ -14,14 +14,13 @@
  * - **导入有上限**：篇数与字节都限，防一次灌爆
  * - **导出可整库或单篇**：整库给一个文件，便于进 Git
  */
-import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import type { Db } from './db/db.ts'
 import { tx } from './db/db.ts'
 import type { Paths } from './paths.ts'
 import type { Doc, Kind, Source } from './model.ts'
-import { KINDS, parseYamlSubset, serializeDoc, slugify, splitFrontmatter } from './model.ts'
+import { KINDS, bodyHash, parseYamlSubset, serializeDoc, slugify, splitFrontmatter } from './model.ts'
 import { getDoc, listKnowledgeFiles, readDocFromIndex, upsertDoc, writeDoc } from './store.ts'
 import { read as readSettings } from './settings.ts'
 
@@ -34,10 +33,6 @@ export class TransferError extends Error {
 }
 
 /** 正文归一化后取哈希（用于判重）。 */
-function bodyHash(body: string): string {
-  const norm = (body || '').replace(/\s+/g, ' ').trim()
-  return crypto.createHash('sha256').update(norm, 'utf8').digest('hex').slice(0, 16)
-}
 
 // ------------------------------------------------------------------ 导出
 

@@ -293,8 +293,9 @@ export function approve(
      * （表示「证据链清空」），用真值判断会把它当成「没传」而跳过。
      */
     if (payload.sources !== undefined) doc.sources = payload.sources
-    writeDoc(db, p, doc)
-    decide(db, id, 'approved', note, actor)
+    // 索引更新、审核单状态、审核日志放进同一个 SQLite 事务：
+    // 避免「正文已入库、审核单仍是 pending」的中间态（同库表回滚一致）。
+    writeDoc(db, p, doc, { inTx: () => { decide(db, id, 'approved', note, actor) } })
     return { proposal: id, slug: doc.slug }
   }
   // create
@@ -322,8 +323,7 @@ export function approve(
     createdAt: nowIso(),
     updatedAt: nowIso(),
   }
-  writeDoc(db, p, doc)
-  decide(db, id, 'approved', note, actor)
+  writeDoc(db, p, doc, { inTx: () => { decide(db, id, 'approved', note, actor) } })
   return { proposal: id, slug }
 }
 function slugFrom(title: string): string {

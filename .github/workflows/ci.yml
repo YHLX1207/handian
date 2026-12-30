@@ -28,5 +28,6 @@ jobs:
         run: node scripts/selfcheck.mjs
       - name: Tests
         run: node --test "tests/**/*.test.mjs"
-      - name: Parity baseline
-        run: node tests/parity.mjs
+      - name: Parity baseline (fixture)
+        # CI 无本机私有语料库，用仓库内固定小数据集跑 18 项对照；本机全量数据仍跑 node tests/parity.mjs
+        run: npm run parity:fixture

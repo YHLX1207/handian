@@ -409,3 +409,53 @@ test('A3 删除：批准 delete 后 .md 一并删除，再次同步不会复活'
       '再次同步后**不能复活**（早先会变回 1 条）')
   } finally { c.cleanup() }
 })
+
+test('writeDoc 的 inTx 回调抛错时，docs 索引与审核单改动一起回滚（不留半截事务）', () => {
+  const c = fresh()
+  try {
+    mkDoc(c, 'tx-rollback-doc', '原题', '旧正文', 'issue')
+    const before = c.db.prepare('SELECT body_hash FROM docs WHERE slug = ?').get('tx-rollback-doc').body_hash
+    const p = review.createProposal(c.db, 'create', {
+      title: '同事务审核单', body: '审核单正文',
+      kind: 'issue', sources: [{ kind: 'file', ref: 'a.json', locator: 'k1' }],
+    })
+    const doc = { ...store.getDoc(c.db, 'tx-rollback-doc'), title: '新题', body: '新正文' }
+
+    assert.throws(() => {
+      store.writeDoc(c.db, c.paths, doc, {
+        inTx: () => {
+          // 模拟审核单状态已改、紧接着写事务失败
+          c.db.prepare("UPDATE proposals SET status = 'approved' WHERE id = ?").run(p.id)
+          throw new Error('simulated mid-transaction failure')
+        },
+      })
+    }, /simulated mid-transaction failure/)
+
+    const afterHash = c.db.prepare('SELECT body_hash FROM docs WHERE slug = ?').get('tx-rollback-doc').body_hash
+    assert.equal(afterHash, before, '异常回滚后数据库 docs.body_hash 必须保持旧值')
+    assert.equal(review.getProposal(c.db, p.id).status, 'pending', '同事务里的审核单改动也必须回滚为 pending')
+    const intents = c.db.prepare('SELECT COUNT(*) AS c FROM write_intents').get().c
+    assert.ok(intents >= 1, '回滚后应保留 write_intents 意图行供恢复索引与磁盘一致')
+    const rec = store.recoverWriteIntents(c.db, c.paths)
+    assert.equal(rec.recovered, intents)
+    const healed = c.db.prepare('SELECT body_hash FROM docs WHERE slug = ?').get('tx-rollback-doc').body_hash
+    assert.equal(healed, model.bodyHash('新正文'), 'recoverWriteIntents 后索引应与已落盘的新正文对齐')
+  } finally { c.cleanup() }
+})
+
+test('approve 走 writeDoc 同事务回调后：正文、索引 hash 与审核单状态一次落齐', () => {
+  const c = fresh()
+  try {
+    const p = review.createProposal(c.db, 'create', {
+      title: '原子提交验证', body: '正文 A',
+      kind: 'issue', sources: [{ kind: 'file', ref: 'a.json', locator: 'k1' }],
+    })
+    const out = review.approve(c.db, c.paths, p.id, { actor: 'tester' })
+    const row = c.db.prepare('SELECT body_hash FROM docs WHERE slug = ?').get(out.slug)
+    assert.ok(row, 'docs 索引应已写入')
+    assert.equal(row.body_hash, model.bodyHash(store.getDoc(c.db, out.slug).body))
+    assert.equal(store.getDoc(c.db, out.slug).body.trim(), '正文 A')
+    assert.equal(review.getProposal(c.db, p.id).status, 'approved')
+    assert.equal(c.db.prepare('SELECT COUNT(*) AS c FROM write_intents').get().c, 0)
+  } finally { c.cleanup() }
+})

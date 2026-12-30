@@ -1,0 +1,18 @@
+{
+  "UpMod": {
+    "ItemName": {
+      "K1": {
+        "OriginalText": "Field Dressing",
+        "Translated_zh-CN": "战地敷料"
+      },
+      "K2": {
+        "OriginalText": "Battery",
+        "Translated_zh-CN": "电池"
+      },
+      "K3": {
+        "OriginalText": "Shared EN",
+        "Translated_zh-CN": "乙译"
+      }
+    }
+  }
+}

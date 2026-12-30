@@ -290,7 +290,7 @@ export function getDoc(db: Db, slug: string, opts: { verify?: boolean } = {}): D
  * 「文件写成没有」，然后补齐或回滚。**这样不会出现「库里说改了、文件没改」
  * 或相反的不一致状态。**
  */
-export function writeDoc(db: Db, p: Paths, doc: Doc, opts: { snapshot?: boolean } = {}): Doc {
+export function writeDoc(db: Db, p: Paths, doc: Doc, opts: { snapshot?: boolean; inTx?: () => void } = {}): Doc {
   // 新文档落到哪：**按 kind 分目录**（2026-10-29 修）。
   // 之前一律写 50_知识，导致历史初稿 profile 落到知识目录里 ——
   // `hd_prep` 只扫 40_模组档案，于是档案写了也用不上；`syncFromDisk` 还会把它的 kind 判丢。
@@ -313,10 +313,11 @@ export function writeDoc(db: Db, p: Paths, doc: Doc, opts: { snapshot?: boolean 
   // ② 写文件
   writeFileAtomic(target, text)
 
-  // ③ 更新索引 + 删意图
+  // ③ 更新索引 + 删意图（调用方附加的 inTx 钩子也在同一事务里，一起提交/回滚）
   tx(db, () => {
     upsertDoc(db, doc, hash)
     db.prepare('DELETE FROM write_intents WHERE doc_id = ?').run(doc.id)
+    opts.inTx?.()
   })
 
   if (opts.snapshot !== false) snapshotVersion(db, doc)

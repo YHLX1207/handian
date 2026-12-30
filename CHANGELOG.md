@@ -2,6 +2,19 @@
 
 本文件记录汉典（Handian）的**实质性变化**。格式按版本倒序，类型分组参考 Keep a Changelog。
 
+## 2.6.2 — 2026-12-30
+
+### parity 进 CI 真正生效 + 审核事务原子性 + bodyHash 去重
+
+- **parity CI 不再空转**：新增 `npm run parity:fixture`（`node tests/parity.mjs --fixture`），用仓库内置的合成小数据集（`tests/fixtures/parity-data/`，9 个文件覆盖规范/术语/语料/模组档案/待审/已上传）复制到临时目录运行，比对 18 项指标与数据指纹。**指纹或数值任一变化即 `exit 1`**（原 `parity.mjs` 在无本机语料的 CI 上永远 `exit 0`）；CI `Parity baseline` 步骤改用该模式，本机真实语料仍可用 `node tests/parity.mjs`。
+- **`approve()` 审核状态并入 `writeDoc` 同一事务**：`writeDoc` 新增 `opts.inTx` 回调，与 `upsertDoc`、清理 `write_intents` 在同一 SQLite 事务内执行；`approve()` 的 create / update 分支通过该回调调用 `decide()`，避免“正文与索引已提交、审核单仍 pending”的中间态（delete 分支涉及文件删除，保持原流程）。配合 2.6.1 的 `ALREADY_DECIDED` 守卫，并发重复审批也不会二次写入。
+- **`bodyHash` 去重（不改算法）**：删除 `transfer.ts` 重复的私有 `bodyHash`（及仅它使用的 `crypto` 导入），统一复用 `model.ts` 导出；哈希算法与值不变，在途候选基线零影响。
+
+### 测试与验证
+
+- 新增 2 项事务测试：`writeDoc` `inTx` 抛错时 `docs` 索引与审核单状态回滚并由 `recoverWriteIntents` 对齐、`approve` 一次落齐正文/索引/状态；fixture parity 另经“只变输入”“只变结果”两组负例验证均 `exit 1`。
+- **626 通过 / 6 跳过 / 0 失败**（共 632 项）、**tsc 0 error**、**39 / 39 自检**、**0 lint error / 0 warn**、`npm run parity:fixture` **18/18 一致**。
+
 ## 2.6.1 — 2026-12-30
 
 ### 修复 2.1.0 拆分遗留的运行时回归 + CI 接入类型检查

@@ -1,0 +1,32 @@
+{
+  "3820971639": {
+    "Sandbox": {
+      "Sandbox_Battery": {
+        "OriginalText": "Battery",
+        "Translated_zh-CN": "电池"
+      },
+      "Sandbox_Heater": {
+        "OriginalText": "Heater",
+        "Translated_zh-CN": ""
+      },
+      "Sandbox_Fridge": {
+        "OriginalText": "Fridge",
+        "Translated_zh-CN": "冰箱"
+      },
+      "Sandbox_Food": {
+        "OriginalText": "Field Ration Pack",
+        "Translated_zh-CN": "野战口粮包"
+      }
+    },
+    "ItemName": {
+      "ItemName_Cable": {
+        "OriginalText": "Extension Cord",
+        "Translated_zh-CN": "延长线"
+      },
+      "ItemName_Cable2": {
+        "OriginalText": "Power Cable",
+        "Translated_zh-CN": "电线"
+      }
+    }
+  }
+}
