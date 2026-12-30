@@ -34,7 +34,8 @@ const HERE = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.dirname(HERE)
 const LIB = path.join(ROOT, 'lib', 'host')
 const FIXTURE = process.argv.includes('--fixture')
-const FIX_SRC = path.join(HERE, 'fixtures', 'parity-data')
+// 允许用环境变量指向另一份 fixture 副本（测试 CRLF 检出等平台差异）
+const FIX_SRC = process.env.HD_PARITY_FIXTURE || path.join(HERE, 'fixtures', 'parity-data')
 const GOLDEN = path.join(HERE, FIXTURE ? 'parity.fixture.golden.json' : 'parity.golden.json')
 const imp = (rel) => import('file:///' + path.join(LIB, rel).replace(/\\/g, '/'))
 
@@ -76,6 +77,10 @@ const PROJ = _proot(_P)
 
 const KB_DIRS = ['10_规范', '20_术语库', '30_语料', '40_模组档案', '50_知识']
 
+// 文本类输入在指纹里统一按 LF 归一：Windows 默认 core.autocrlf=true 会把
+// 仓库里的 LF 检出成 CRLF，若按原始字节哈希，18 项数值全对但指纹会假红。
+const TEXT_EXT = new Set(['.md', '.csv', '.json', '.jsonl', '.txt', '.yml', '.yaml'])
+
 function fingerprint() {
   const parts = []
   const rel = (p) => path.relative(PROJ, p).replace(/\\/g, '/')
@@ -88,7 +93,11 @@ function fingerprint() {
       for (const e of es) add(path.join(p, e))
     } else {
       try {
-        const h = crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex').slice(0, 16)
+        const raw = fs.readFileSync(p)
+        const data = TEXT_EXT.has(path.extname(p).toLowerCase())
+          ? Buffer.from(raw.toString('utf8').replace(/\r\n/g, '\n'), 'utf8')
+          : raw
+        const h = crypto.createHash('sha256').update(data).digest('hex').slice(0, 16)
         parts.push(rel(p) + ':' + h)
       } catch { /* 读不到就跳过 */ }
     }

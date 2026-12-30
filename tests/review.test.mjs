@@ -410,11 +410,12 @@ test('A3 删除：批准 delete 后 .md 一并删除，再次同步不会复活'
   } finally { c.cleanup() }
 })
 
-test('writeDoc 的 inTx 回调抛错时，docs 索引与审核单改动一起回滚（不留半截事务）', () => {
+test('writeDoc 的 inTx 回调抛错时，磁盘、docs 索引与审核单改动一起回滚（不留半截事务）', () => {
   const c = fresh()
   try {
-    mkDoc(c, 'tx-rollback-doc', '原题', '旧正文', 'issue')
+    const old = mkDoc(c, 'tx-rollback-doc', '原题', '旧正文', 'issue')
     const before = c.db.prepare('SELECT body_hash FROM docs WHERE slug = ?').get('tx-rollback-doc').body_hash
+    const diskBefore = fs.readFileSync(old.path, 'utf8')
     const p = review.createProposal(c.db, 'create', {
       title: '同事务审核单', body: '审核单正文',
       kind: 'issue', sources: [{ kind: 'file', ref: 'a.json', locator: 'k1' }],
@@ -434,12 +435,58 @@ test('writeDoc 的 inTx 回调抛错时，docs 索引与审核单改动一起回
     const afterHash = c.db.prepare('SELECT body_hash FROM docs WHERE slug = ?').get('tx-rollback-doc').body_hash
     assert.equal(afterHash, before, '异常回滚后数据库 docs.body_hash 必须保持旧值')
     assert.equal(review.getProposal(c.db, p.id).status, 'pending', '同事务里的审核单改动也必须回滚为 pending')
-    const intents = c.db.prepare('SELECT COUNT(*) AS c FROM write_intents').get().c
-    assert.ok(intents >= 1, '回滚后应保留 write_intents 意图行供恢复索引与磁盘一致')
-    const rec = store.recoverWriteIntents(c.db, c.paths)
-    assert.equal(rec.recovered, intents)
-    const healed = c.db.prepare('SELECT body_hash FROM docs WHERE slug = ?').get('tx-rollback-doc').body_hash
-    assert.equal(healed, model.bodyHash('新正文'), 'recoverWriteIntents 后索引应与已落盘的新正文对齐')
+    assert.equal(fs.readFileSync(old.path, 'utf8'), diskBefore, '回滚后磁盘 .md 也必须退回旧内容')
+    assert.equal(store.getDoc(c.db, 'tx-rollback-doc').body, '旧正文', '索引正文应仍是旧内容')
+    assert.equal(c.db.prepare('SELECT COUNT(*) AS c FROM write_intents').get().c, 0,
+      '磁盘与索引都已回滚，不应再留写意图（否则下次恢复会把新正文复活）')
+  } finally { c.cleanup() }
+})
+
+test('approve(delete) 事务失败时：文件、索引与审核单状态一起保持原样', () => {
+  const c = fresh()
+  try {
+    const old = mkDoc(c, 'del-rollback', '删不掉的题', '要保留的正文', 'issue')
+    const diskBefore = fs.readFileSync(old.path, 'utf8')
+    const p = review.createProposal(c.db, 'delete', {}, { targetSlug: 'del-rollback' })
+    const orig = c.db.prepare('SELECT status FROM proposals WHERE id = ?').get(p.id).status
+    // 模拟事务里 decide 之后抛错：用一个触发器让审核单更新失败
+    c.db.exec(`CREATE TRIGGER fail_proposal_update BEFORE UPDATE ON proposals
+               WHEN NEW.id = '${p.id}' BEGIN SELECT RAISE(ABORT, 'simulated failure'); END`)
+    try {
+      assert.throws(() => review.approve(c.db, c.paths, p.id), /simulated failure/)
+    } finally {
+      c.db.exec('DROP TRIGGER fail_proposal_update')
+    }
+    assert.equal(store.getDoc(c.db, 'del-rollback').body, '要保留的正文', '索引应仍在')
+    assert.equal(fs.readFileSync(old.path, 'utf8'), diskBefore, '磁盘 .md 必须被放回去')
+    assert.equal(c.db.prepare('SELECT status FROM proposals WHERE id = ?').get(p.id).status, orig,
+      '审核单应仍是原状态')
+  } finally { c.cleanup() }
+})
+
+test('resolveConflict(use_proposed/merge) 事务失败时：磁盘、索引与审核单一起回滚', () => {
+  const c = fresh()
+  try {
+    const doc = mkDoc(c, 'cf-tx', '冲突题', '当前正文', 'issue')
+    const p = review.createProposal(c.db, 'update', { body: '候选正文' }, { targetSlug: 'cf-tx' })
+    doc.body = '别人改的正文'
+    store.writeDoc(c.db, c.paths, doc)
+    try { review.approve(c.db, c.paths, p.id) } catch { /* 转 conflict */ }
+    assert.equal(review.getProposal(c.db, p.id).status, 'conflict')
+    const diskBefore = fs.readFileSync(doc.path, 'utf8')
+    c.db.exec(`CREATE TRIGGER fail_cf_update BEFORE UPDATE ON proposals
+               WHEN NEW.id = '${p.id}' BEGIN SELECT RAISE(ABORT, 'simulated cf failure'); END`)
+    try {
+      assert.throws(
+        () => review.resolveConflict(c.db, c.paths, p.id, { mode: 'use_proposed' }),
+        /simulated cf failure/,
+      )
+    } finally {
+      c.db.exec('DROP TRIGGER fail_cf_update')
+    }
+    assert.equal(review.getProposal(c.db, p.id).status, 'conflict', '审核单应仍是 conflict')
+    assert.equal(store.getDoc(c.db, 'cf-tx').body, '别人改的正文', '索引应保持原正文')
+    assert.equal(fs.readFileSync(doc.path, 'utf8'), diskBefore, '磁盘应保持原正文')
   } finally { c.cleanup() }
 })
 

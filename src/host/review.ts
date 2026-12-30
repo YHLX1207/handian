@@ -258,13 +258,17 @@ export function approve(
        * 现在由 `removeDoc()` 先删 `.md`（失败就报错、不删索引），
        * 再在一个事务里清 docs / tags / sources / versions。
        */
-      const out = removeDoc(db, prop.targetSlug)
+      // 删除与审核单状态放进同一个 SQLite 事务：要么都成功，要么文件/索引都退回去
+      const out = removeDoc(db, prop.targetSlug, {
+        inTx: () => { decide(db, id, 'approved', note, actor) },
+      })
       if (!out.removed) {
         throw new ReviewError(
           'DELETE_FAILED',
           `删除失败：${out.reason ?? '未知原因'}。索引未删，知识仍在。`,
         )
       }
+      return { proposal: id, slug: prop.targetSlug }
     }
     decide(db, id, 'approved', note, actor)
     return { proposal: id, slug: prop.targetSlug }
@@ -586,11 +590,17 @@ export function resolveConflict(
   // 先存快照再改 —— 改错了要能回退
   snapshotVersion(db, cur, `冲突处理【${mode}】前的快照`)
   cur.body = body
-  writeDoc(db, p, cur)
-  const out = decide(
-    db, id, 'approved',
-    `冲突处理【${mode}】${mode === 'merge' ? '人工合并' : '整体采用候选'}${extra}`,
-    actor,
-  )
+  // 与 approve() 的 create/update 一样，正文落库与审核单状态同一个事务
+  let out: Proposal | undefined
+  writeDoc(db, p, cur, {
+    inTx: () => {
+      out = decide(
+        db, id, 'approved',
+        `冲突处理【${mode}】${mode === 'merge' ? '人工合并' : '整体采用候选'}${extra}`,
+        actor,
+      )
+    },
+  })
+  out = out ?? (getProposal(db, id) as Proposal)
   return { proposal: out, slug, mode, merged: mode === 'merge', changed: true }
 }

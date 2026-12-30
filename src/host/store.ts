@@ -311,14 +311,33 @@ export function writeDoc(db: Db, p: Paths, doc: Doc, opts: { snapshot?: boolean;
   ).run(doc.id, target, hash, new Date().toISOString())
 
   // ② 写文件
+  //    先留住旧内容：万一 ③ 里的事务回滚，要把磁盘也退回去，
+  //    否则会出现「文件已是新正文、索引/审核单回滚成旧状态」。
+  let prevText: string | null = null
+  try { prevText = fs.readFileSync(target, 'utf8') } catch { /* 新文件 */ }
   writeFileAtomic(target, text)
 
   // ③ 更新索引 + 删意图（调用方附加的 inTx 钩子也在同一事务里，一起提交/回滚）
-  tx(db, () => {
-    upsertDoc(db, doc, hash)
-    db.prepare('DELETE FROM write_intents WHERE doc_id = ?').run(doc.id)
-    opts.inTx?.()
-  })
+  try {
+    tx(db, () => {
+      upsertDoc(db, doc, hash)
+      db.prepare('DELETE FROM write_intents WHERE doc_id = ?').run(doc.id)
+      opts.inTx?.()
+    })
+  } catch (e) {
+    // 事务回滚了：磁盘也必须回滚，并把写意图一并清掉（不留半截事务）。
+    // 若磁盘回滚失败，则保留意图，让 recoverWriteIntents 按文件对齐索引。
+    let restored = false
+    try {
+      if (prevText !== null) writeFileAtomic(target, prevText)
+      else if (fs.existsSync(target)) fs.rmSync(target, { force: true })
+      restored = true
+    } catch { /* 恢复失败：保留意图 */ }
+    if (restored) {
+      try { db.prepare('DELETE FROM write_intents WHERE doc_id = ?').run(doc.id) } catch { /* 忽略 */ }
+    }
+    throw e
+  }
 
   if (opts.snapshot !== false) snapshotVersion(db, doc)
   return doc
@@ -381,25 +400,40 @@ export function recoverWriteIntents(db: Db, p: Paths): { recovered: number; deta
  * 语义：**`.md` 是源头，源头不删就不算删。**
  * 所以这里先删文件（失败就报错，不假装成功），再删索引与关联行。
  */
-export function removeDoc(db: Db, slug: string): { removed: boolean; path: string; reason?: string } {
+export function removeDoc(
+  db: Db,
+  slug: string,
+  opts: { inTx?: () => void } = {},
+): { removed: boolean; path: string; reason?: string } {
   const doc = getDoc(db, slug)
   if (!doc) return { removed: false, path: '', reason: '没有这篇知识' }
   const target = doc.path
+  let prevText: string | null = null
   if (target && fs.existsSync(target)) {
     try {
+      prevText = fs.readFileSync(target, 'utf8')
       fs.rmSync(target, { force: true })
     } catch (e) {
       // 文件删不掉就**不要**删索引 —— 否则又变成「索引没了、文件还在」的复活局
       return { removed: false, path: target, reason: `删文件失败：${(e as Error).message}` }
     }
   }
-  tx(db, () => {
-    // tags / sources 有 ON DELETE CASCADE，但显式删一遍更稳（老库可能没开外键）
-    db.prepare('DELETE FROM tags WHERE doc_id = ?').run(doc.id)
-    db.prepare('DELETE FROM sources WHERE doc_id = ?').run(doc.id)
-    db.prepare('DELETE FROM versions WHERE doc_id = ?').run(doc.id)
-    db.prepare('DELETE FROM docs WHERE slug = ?').run(slug)
-  })
+  try {
+    tx(db, () => {
+      // tags / sources 有 ON DELETE CASCADE，但显式删一遍更稳（老库可能没开外键）
+      db.prepare('DELETE FROM tags WHERE doc_id = ?').run(doc.id)
+      db.prepare('DELETE FROM sources WHERE doc_id = ?').run(doc.id)
+      db.prepare('DELETE FROM versions WHERE doc_id = ?').run(doc.id)
+      db.prepare('DELETE FROM docs WHERE slug = ?').run(slug)
+      opts.inTx?.()
+    })
+  } catch (e) {
+    // 事务回滚：把删掉的文件放回去，保证「文件在、索引在」一起成立
+    if (prevText !== null && target) {
+      try { writeFileAtomic(target, prevText) } catch { /* 恢复失败：交给调用方报错 */ }
+    }
+    throw e
+  }
   return { removed: true, path: target }
 }
 

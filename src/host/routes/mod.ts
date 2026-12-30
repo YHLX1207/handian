@@ -142,12 +142,6 @@ export function routes_mod(rt: () => Runtime, q: (req: { query?: Record<string, 
         const r = rt()
         // 未传 targetDir → 由 runAuto 按输入车道推断（待审查/新译 或 待审查/回流）
         const dir = body?.targetDir ? String(body.targetDir) : undefined
-        if (dir && (dir === '已上传' || dir.startsWith('已上传'))) {
-          return {
-            ok: false,
-            error: '不允许自动写入「已上传」——已发布的译文只能人工修改',
-          }
-        }
         try {
           const { runAuto } = await import('../automode.ts')
           const out = await runAuto(

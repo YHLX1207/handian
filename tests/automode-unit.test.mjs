@@ -250,6 +250,23 @@ test('端到端：回流输入写到 待审查/回流', async () => {
   assert.ok(fs.existsSync(path.join(proj, '待审查', '回流', 'a.json')))
 })
 
+test('targetDir 边界：归一化后的 已上传 不能绕过禁令（穿越写法）', async () => {
+  const { proj, kb } = makeFixture()
+  const target = { M: { G: { K1: { OriginalText: 'Heater', 'Translated_zh-CN': '加热器' } } } }
+  fs.writeFileSync(path.join(proj, '待汉化', 'a.json'), JSON.stringify(target), 'utf8')
+  const p = { kbRoot: kb, projectRoot: proj }
+  for (const evil of ['已上传', '已上传/sub', '待审查/../已上传', '待审查/..\\已上传', './已上传']) {
+    await assert.rejects(
+      () => runAuto(p, { file: '待汉化/a.json', dryRun: true, targetDir: evil }, { skipCheck: true }),
+      (e) => e.code === 'REFUSED_UPLOADED',
+      `targetDir=${evil} 应被拒`,
+    )
+  }
+  // 合法的 待审查/回流 仍可用
+  const ok = await runAuto(p, { file: '待汉化/a.json', dryRun: true, targetDir: '待审查/回流' }, { skipCheck: true })
+  assert.equal(ok.ok, true)
+})
+
 test('端到端：checkOk 为 false 时拒绝写盘', async () => {
   const { proj, kb } = makeFixture()
   const target = {

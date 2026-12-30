@@ -15,8 +15,8 @@ Project Zomboid B42 模组汉化的**知识库 + 确定性门禁 + 审核流**�
 
 | 项 | 当前 |
 |---|---|
-| 版本 | **2.6.2** |
-| 测试 | **626 通过 / 6 跳过 / 0 失败**（共 632 项；6 项依赖本机真实知识库，无数据环境自动跳过） |
+| 版本 | **2.6.3** |
+| 测试 | **636 通过 / 0 跳过 / 0 失败**（本机全量数据；无知识库/ASAR 数据环境 630 通过 / 6 跳过 / 0 失败） |
 | 自检 / 静态检查 / 对照 | 39 / 39 · 0 error · 18 / 18 |
 | CI | Node **22 & 24** 双矩阵，`build → lint → typecheck → selfcheck → tests → parity (fixture)` |
 | 规模 | 25 个 agent 工具 · 48 条 HTTP 路由 · 8 个面板标签页 |
@@ -169,7 +169,7 @@ dsh plugin --profile desktop add file:<本包目录或 .tgz>
 ```powershell
 node scripts/build.mjs               # 构建 src/ → lib/
 node scripts/lint.mjs                # 零依赖静态检查
-node --test "tests/**/*.test.mjs"    # 632 项（626 通过 / 6 跳过 / 0 失败）
+node --test "tests/**/*.test.mjs"    # 636 项（本机全量数据全部通过；无数据环境 6 项自动跳过）
 node scripts/selfcheck.mjs           # 39 项插件清单审计
 npm run parity:fixture              # CI 固定小数据集 18 项对照（漂移必 exit 1）
 node tests/parity.mjs                # 本机真实语料的 18 项对照基线
@@ -179,7 +179,7 @@ npm run typecheck                   # tsc --noEmit（CI 必跑，0 error）
 
 CI：`.github/workflows/ci.yml`，Node 22 / 24 矩阵，步骤为
 `build → lint → typecheck → selfcheck → tests → parity (fixture)`（CI 用 `tests/fixtures/parity-data` 固定小数据集对照，本机全量数据用 `node tests/parity.mjs`）。
-无知识库数据的机器（CI/新装）上，依赖本机数据的少数用例会自动跳过。
+无知识库数据的机器（CI/新装）上，依赖本机数据的少数用例会自动跳过（3 项主题令牌核对依赖 DSH asar，3 项端到端自动汉化依赖本机项目文件）。
 
 ## 文档
 

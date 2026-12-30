@@ -243,16 +243,6 @@ export function registerModTools(ctx: ToolCtx): void {
 
       // 不传 targetDir 时交给 runAuto 按输入车道推断（待审查/新译 或 待审查/回流）
       const targetDir = args.targetDir ? str(args.targetDir) : undefined
-      if (targetDir && (targetDir === '已上传' || targetDir.startsWith('已上传'))) {
-        return {
-          ok: false,
-          error: {
-            code: 'REFUSED_UPLOADED',
-            message: '不允许自动写入「已上传」——已发布的译文只能人工修改。' +
-              '如果确有需要，请先移动到「待审查」再处理。',
-          },
-        }
-      }
 
       try {
         const { runAuto } = await import('../automode.ts')

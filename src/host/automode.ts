@@ -224,6 +224,32 @@ function inferTargetDir(file: string): string {
 }
 
 /**
+ * 目标目录边界闸。
+ *
+ * **必须在 `path.resolve` 之后判断**：早先只对原始字符串做
+ * `targetDir === '已上传' || startsWith('已上传/')`，`待审查/../已上传`
+ * 这样的写法会绕过禁令，解析后实际落到 `已上传`。
+ */
+function assertSafeTargetDir(p: Paths, targetDir: string): { targetAbs: string; relTarget: string } {
+  const rootAbs = path.resolve(projectRoot(p))
+  // 统一把反斜杠当分隔符，避免在非 Windows 上把 `..\` 当普通文件名字符
+  const normalized = targetDir.replace(/\\/g, '/')
+  const targetAbs = path.resolve(rootAbs, normalized)
+  const relRaw = path.relative(rootAbs, targetAbs)
+  if (relRaw.startsWith('..') || path.isAbsolute(relRaw)) {
+    throw Object.assign(new Error(`目标目录越界：${targetDir}（只允许项目根内目录）`), { code: 'PATH_FORBIDDEN' })
+  }
+  const relTarget = relRaw.replace(/\\/g, '/')
+  if (relTarget === '已上传' || relTarget.startsWith('已上传/')) {
+    throw Object.assign(
+      new Error('不允许自动写入「已上传」——已发布的译文只能人工修改。'),
+      { code: 'REFUSED_UPLOADED' },
+    )
+  }
+  return { targetAbs, relTarget }
+}
+
+/**
  * 定位 `check.py`。
  *
  * ⚠️ **工具链位置随部署变化**：
@@ -563,15 +589,7 @@ export async function runAuto(
   const targetDir = requestedDir && requestedDir !== '待审查'
     ? requestedDir
     : inferTargetDir(opts.file)
-  if (targetDir === '已上传' || targetDir.startsWith('已上传/') || targetDir.startsWith('已上传\\')) {
-    throw Object.assign(new Error('不允许自动写入「已上传」'), { code: 'REFUSED_UPLOADED' })
-  }
-  const rootAbs = path.resolve(projectRoot(p))
-  const targetAbs = path.resolve(rootAbs, targetDir)
-  const relTarget = path.relative(rootAbs, targetAbs)
-  if (relTarget.startsWith('..') || path.isAbsolute(relTarget)) {
-    throw Object.assign(new Error(`目标目录越界：${targetDir}（只允许项目根内目录）`), { code: 'PATH_FORBIDDEN' })
-  }
+  const { targetAbs } = assertSafeTargetDir(p, targetDir)
   const now = deps.now ?? (() => new Date().toISOString())
 
   // ── 接单 ──────────────────────────────────────────────────

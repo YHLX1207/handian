@@ -2,6 +2,20 @@
 
 本文件记录汉典（Handian）的**实质性变化**。格式按版本倒序，类型分组参考 Keep a Changelog。
 
+## 2.6.3 — 2026-12-30
+
+### 核验后补的三处边界修复 + 跨平台 parity 稳定
+
+- **`targetDir` 归一化后再判边界**：`automode.assertSafeTargetDir()` 统一把反斜杠当分隔符、`path.resolve` 后再看 `path.relative`，同时拦 `..` 越界（`PATH_FORBIDDEN`）与归一化后落在 `已上传` 的写法（`REFUSED_UPLOADED`）。早先 `tools/mod.ts` 与 `routes/mod.ts` 的原始字符串前缀判断可被 `待审查/../已上传` 绕过；现在三处入口共用同一道闸，旧的重复判断已删除。
+- **`writeDoc` / `removeDoc` 事务失败时把磁盘一起回滚**：`writeDoc` 在事务抛错后恢复旧 `.md` 并清掉 `write_intents`（不再留“文件已是新正文、索引回滚成旧值”的意图，避免下次恢复把新正文复活）；`removeDoc` 接受 `inTx` 钩子，`approve(delete)` 与 `resolveConflict(use_proposed/merge)` 也把审核单状态并入同一事务；失败时文件放回、索引与审核单一起回滚。`resolveConflict(keep_current)` 与其它只改状态的操作不变。
+- **parity 指纹对文本做 CRLF→LF 归一**：Windows 默认 `core.autocrlf=true` 检出会把 fixture 的 LF 变成 CRLF，按原始字节哈希会 18 项全对但指纹假红。现在 `.md/.csv/.json/.jsonl/.txt/.yml/.yaml` 先归一换行再哈希，并新增 `.gitattributes` 固定 `tests/fixtures/parity-data/** text eol=lf`；`tests/parity-eol.test.mjs` 用全 CRLF 副本跑 `--fixture` 守住这条。`tests/parity.golden.json` 的真实语料指纹同步刷新为 `efc450bfac190bb9`（18 项数值不变）。
+- **无项目数据的环境不再误报**：`tests/scan.test.mjs` 的 R19 真实数据对照增加阶段目录存在性判断（有知识库但无 `待处理/待审查/待上传/已上传` 时跳过），与其它依赖本机数据的用例口径一致。
+- **文档数字更新**：README / PORTFOLIO 的版本与测试数更新为 636（本机全量数据 636 通过；无数据环境 630 通过 / 6 跳过），PORTFOLIO 讲述稿残留的 569 改为当前值。
+
+### 验证
+
+- **636 通过 / 0 跳过 / 0 失败**（本机全量数据）、无数据环境 **630 通过 / 6 跳过 / 0 失败**、**tsc 0 error**、**39 / 39 自检**、**0 lint error / 0 warn**、`npm run parity:fixture` **18/18 一致**、真实语料 parity 指纹一致。
+
 ## 2.6.2 — 2026-12-30
 
 ### parity 进 CI 真正生效 + 审核事务原子性 + bodyHash 去重

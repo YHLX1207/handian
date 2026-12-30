@@ -143,6 +143,11 @@ test('真实数据对照：R19 与当前基线一致（2026-12-16）', async () 
   // CI/新机器上没有知识库语料：跳过（runScan 会得到 0 条，断言 R19 必然失败）
   if (!fs.existsSync(path.join(P.kbRoot, '10_规范')) ||
       !fs.existsSync(path.join(P.kbRoot, '30_语料'))) return
+  // 有知识库但没有项目阶段目录（例如 CI 上 DSH_HOME 为空、只剩默认家目录知识库）：
+  // 没有译文输入，R19 必然为空，同样跳过而不是误报失败。
+  const hasStages = ['待处理', '待审查', '待上传', '已上传']
+    .some((d) => fs.existsSync(path.join(PROJ, d)))
+  if (!hasStages) return
   const r = scan.runScan({
     ...P,
     derivedDir: path.join(P.kbRoot, '.hd'),
