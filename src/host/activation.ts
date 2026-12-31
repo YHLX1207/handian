@@ -3,15 +3,16 @@
  *
  * 要解决的问题
  * -----------
- * 汉典的 25 个 `hd_*` 工具原先**全局注册**，于是每个会话（包括跟汉化毫无关系的）
- * 的工具声明里都躺着 27 条 schema。代价：
+ * 汉典的 `hd_*` 工具原先**全局注册**，于是每个会话（包括跟汉化毫无关系的）
+ * 的工具声明里都躺着全部 schema。代价：
  *   1. 工具列表本身就是请求的一部分 → 占 token；
  *   2. 用户看到一堆用不上的工具，选择困难；
  *   3. 别的项目的会话会误以为「这里有汉化工具」。
  *
- * 做法：**默认关闭，`/hd` 才启用**。工具注册时带 `when` 条件，
- * 不在启用状态时**既不进入声明也不参与分派**（宿主语义，见
- * `@deepseek-ai/dsh-tools` 的 `ToolRegistrationOptions.when`）。
+ * 做法：**默认关闭，`/hd` 才启用**。当前 DSH 的 `tools.register` 只有
+ * 一个参数（不支持旧版的 `{ when }` 选项），所以可见性改由
+ * `tools.ts` 里的按 agent 过滤 registry + `ctx.tools.include()` 控制：
+ * 不在启用状态时既不进入声明也不参与分派。
  *
  * 为什么状态从会话日志里折叠，而不是放内存
  * ------------------------------------
@@ -40,16 +41,17 @@ export const COMMAND_NAME = 'handian'
 /** 短别名。两个名字都会注册，任一个都能启用。 */
 export const COMMAND_ALIAS = 'hd'
 
-/** 一次折叠的缓存：事件条数 → 状态。 */
+/** 一次折叠的缓存：agent（或 session）→ 状态。 */
 interface CacheEntry {
   events: number
   state: ActivationState
 }
-const cache = new Map<string, CacheEntry>()
+let cache = new WeakMap<object, CacheEntry>()
 
 /** 供测试清空。 */
 export function resetActivationCache(): void {
-  cache.clear()
+  // WeakMap 不能 clear：重新赋值一份空表。调用方只通过本函数清空。
+  cache = new WeakMap<object, CacheEntry>()
 }
 
 /** 从一条 `command/run` 里取「子命令词」（第一个词，小写）。 */
@@ -307,24 +309,9 @@ export function classifyTarget(target: string): WorkScope['kind'] {
  *   · 其余任何 `/hd …`（含无参数）→ 开；带路径则记录范围
  */
 function foldActivationState(events: readonly unknown[]): ActivationState {
-  let active = false
-  let scope: WorkScope | undefined
-  for (const raw of events) {
-    const ev = raw as { type?: unknown; data?: unknown }
-    if (!ev || ev.type !== 'command/run') continue
-    const data = ev.data as { name?: unknown; args?: unknown } | undefined
-    const name = String(data?.name ?? '')
-    if (name !== COMMAND_NAME && name !== COMMAND_ALIAS) continue
-    const args = String(data?.args ?? '')
-    const sub = subcommandOf(args)
-    if (sub === 'off') { active = false; scope = undefined; continue }
-    if (NO_STATE_WORDS.has(sub)) continue
-    active = true
-    // 范围解析放在这里：projectRoot 未知时先保留原始第一个 token，
-    // 由 isHandianActive 的调用方按需规范化（见 resolveScopeFromArgs）。
-    scope = { target: args, kind: 'auto' }
-  }
-  return { active, scope }
+  let state: ActivationState = { active: false }
+  for (const raw of events) state = applyActivationEvent(state, raw)
+  return state
 }
 
 /** 兼容旧调用：只问是否激活。 */
@@ -335,32 +322,80 @@ export function foldActivation(events: readonly unknown[]): boolean {
 /**
  * 这个 agent 是否已启用汉典。
  *
- * 拿不到会话（脚本/测试直接调）时返回 `false` —— 与工具 `when` 的
- * 「不启用不出现」一致。但**直接调用 `execute()` 不受影响**：
- * `when` 只在分派前裁决，测试走的不是那条路。
+ * 拿不到会话（脚本/测试直接调）时返回 `false` —— 与工具可见性的
+ * 「不启用不出现」一致。但**直接调用 `execute()` 仍受作用域守卫约束**。
  */
 export function isHandianActive(agent: unknown): boolean {
   return getActivation(agent).active
 }
 
 /**
+ * 读取会话日志。
+ *
+ * ⚠️ 真实 DSH 的 Session 对象**没有 `events` 数组**（`session.events` 是
+ * undefined），只有同步的 `snapshotEvents()` / `ownEvents()`。早先只读
+ * `session.events`，导致真实会话里 `isHandianActive` 永远返回 false，
+ * `/hd` 的协议注入与工具可见性都失效（2026-12-31 修）。
+ *
+ * 顺序：`events`（旧宿主与测试夹具）→ `snapshotEvents()` → `ownEvents()`。
+ */
+function readSessionEvents(agent: unknown): readonly unknown[] | null {
+  const session = (agent as { session?: unknown } | null | undefined)?.session as
+    | { events?: unknown; snapshotEvents?: unknown; ownEvents?: unknown }
+    | null
+    | undefined
+  if (!session || typeof session !== 'object') return null
+  if (Array.isArray(session.events)) return session.events
+  for (const method of ['snapshotEvents', 'ownEvents'] as const) {
+    const fn = session[method]
+    if (typeof fn !== 'function') continue
+    try {
+      const out = (fn as () => unknown).call(session)
+      if (Array.isArray(out)) return out
+    } catch { /* 尝试下一个来源 */ }
+  }
+  return null
+}
+
+/** 把一条事件折进激活状态。 */
+function applyActivationEvent(state: ActivationState, raw: unknown): ActivationState {
+  const ev = raw as { type?: unknown; data?: unknown }
+  if (!ev || ev.type !== 'command/run') return state
+  const data = ev.data as { name?: unknown; args?: unknown } | undefined
+  const name = String(data?.name ?? '')
+  if (name !== COMMAND_NAME && name !== COMMAND_ALIAS) return state
+  const args = String(data?.args ?? '')
+  const sub = subcommandOf(args)
+  if (sub === 'off') return { active: false, scope: undefined }
+  if (NO_STATE_WORDS.has(sub)) return state
+  // 范围解析放在这里：projectRoot 未知时先保留原始 args，
+  // 由 resolveScope 的调用方按需规范化。
+  return { active: true, scope: { target: args, kind: 'auto' } }
+}
+
+/**
  * 取本会话的激活状态（含范围）。
  *
- * 缓存按「事件条数」失效：日志只追加，条数没变就复用上次结论。
+ * 缓存按「事件条数」失效 + 增量折叠：日志只追加，新事件只折新增的那段。
+ * 用 WeakMap 按 agent 对象隔离，避免不同会话互相串状态，也不阻止回收。
  */
 export function getActivation(agent: unknown): ActivationState {
-  const a = agent as { id?: unknown; session?: { events?: unknown } } | null | undefined
-  const session = a?.session
-  if (!session) return { active: false }
-  const events = session.events
-  if (!Array.isArray(events)) return { active: false }
+  const events = readSessionEvents(agent)
+  if (!events) return { active: false }
 
-  const id = String(a?.id ?? '')
-  const hit = cache.get(id)
+  const key = typeof agent === 'object' && agent !== null ? agent : null
+  if (!key) return foldActivationState(events)
+  const hit = cache.get(key)
   if (hit && hit.events === events.length) return hit.state
 
-  const state = foldActivationState(events)
-  cache.set(id, { events: events.length, state })
+  let state: ActivationState
+  if (hit && events.length > hit.events) {
+    state = hit.state
+    for (let i = hit.events; i < events.length; i++) state = applyActivationEvent(state, events[i])
+  } else {
+    state = foldActivationState(events)
+  }
+  cache.set(key, { events: events.length, state })
   return state
 }
 

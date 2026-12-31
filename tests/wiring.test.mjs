@@ -1,8 +1,8 @@
 /**
- * wiring —— 插件接线测试（2026-12-11 改为隔离版）。
+ * wiring —— 插件接线测试（2026-12-11 改为隔离版，2026-12-31 改用可见性 registry）。
  *
  * 守两件事：
- *   ① 每个工具都带 `when`（漏一个就是全局污染）；
+ *   ① 工具按 agent 可见：未 `/hd` 的 agent 看不到任何一个 `hd_*`；
  *   ② `/hd` **只在汉化项目内的会话**注册（别的项目看不到命令）。
  */
 import test from 'node:test'
@@ -15,12 +15,14 @@ import { resetActivationCache } from '../lib/host/activation.js'
 
 function makeHost() {
   const registeredTools = []
+  const includedRegistries = []
   const registeredCommands = []
   const logs = []
   const listeners = new Map()
 
   const toolsService = {
-    register: (def, options) => { registeredTools.push({ def, options }); return () => {} },
+    register: (def) => { registeredTools.push(def); return () => {} },
+    include: (registry) => { includedRegistries.push(registry); return () => {} },
   }
   const commandsService = {
     register: (def) => { registeredCommands.push(def); return () => {} },
@@ -43,7 +45,7 @@ function makeHost() {
       cb(sub)
     },
   }
-  return { ctx, registeredTools, registeredCommands, logs, listeners }
+  return { ctx, registeredTools, includedRegistries, registeredCommands, logs, listeners }
 }
 
 function tempConfig() {
@@ -75,40 +77,65 @@ const cmdRun = (args) => ({
   data: { commandId: 'c1', name: 'hd', args, source: { kind: 'user' } },
 })
 
-test('apply() 注册了工具，且**每一个**都带 when', () => {
-  const { ctx, registeredTools } = makeHost()
+test('apply() 通过 include 注册可见性 registry，且工具齐全', () => {
+  const { ctx, includedRegistries } = makeHost()
   apply(ctx, tempConfig())
-  assert.ok(registeredTools.length >= 20, `工具数偏少：${registeredTools.length}`)
-  const missing = registeredTools.filter((t) => typeof t.options?.when !== 'function')
-  assert.equal(missing.length, 0,
-    `这些工具没带 when：${missing.map((t) => t.def.name).join(',')}`)
+  assert.equal(includedRegistries.length, 1, '应通过 tools.include 引入可见性 registry')
+  const all = includedRegistries[0].getAll()
+  assert.ok(all.length >= 20, `工具数偏少：${all.length}`)
+  assert.ok(all.some((t) => t.name === 'hd_ask'))
 })
 
-test('when：未唤醒会话 → false', () => {
-  const { ctx, registeredTools } = makeHost()
+test('可见性：未唤醒 agent 看不到任何工具', () => {
+  const { ctx, includedRegistries } = makeHost()
   apply(ctx, tempConfig())
-  assert.equal(registeredTools[0].options.when({ agent: { id: 's1', session: { events: [] } } }), false)
+  const reg = includedRegistries[0]
+  const agent = { id: 's1', session: { events: [] } }
+  assert.deepEqual(reg.getAll(agent), [], '未唤醒 → 工具列表为空')
+  assert.equal(reg.get('hd_ask', agent), undefined)
 })
 
-test('when：/hd 之后 → true；/hd off 后 → false', () => {
-  const { ctx, registeredTools } = makeHost()
+test('可见性：/hd 之后看到全部；/hd off 后清空', () => {
+  const { ctx, includedRegistries } = makeHost()
   apply(ctx, tempConfig())
-  const when = registeredTools[0].options.when
-  assert.equal(when({ agent: { id: 'a', session: { events: [cmdRun('')] } } }), true)
-  assert.equal(when({ agent: { id: 'b', session: { events: [cmdRun(''), cmdRun('off')] } } }), false)
+  const reg = includedRegistries[0]
+  const on = { id: 'a', session: { events: [cmdRun('')] } }
+  const off = { id: 'b', session: { events: [cmdRun(''), cmdRun('off')] } }
+  assert.ok(reg.getAll(on).length >= 20)
+  assert.deepEqual(reg.getAll(off), [])
 })
 
-test('when：「快速」不点亮工具（省缓存）', () => {
-  const { ctx, registeredTools } = makeHost()
+test('可见性：「快速」不点亮工具（省缓存）', () => {
+  const { ctx, includedRegistries } = makeHost()
   apply(ctx, tempConfig())
-  const when = registeredTools[0].options.when
-  assert.equal(when({ agent: { id: 'q', session: { events: [cmdRun('快速 a.json')] } } }), false)
+  const reg = includedRegistries[0]
+  assert.deepEqual(reg.getAll({ id: 'q', session: { events: [cmdRun('快速 a.json')] } }), [])
 })
 
-test('when：拿不到 agent 时 false（不抛）', () => {
-  const { ctx, registeredTools } = makeHost()
+test('可见性：拿不到 agent / 坏会话时返回空（不抛）', () => {
+  const { ctx, includedRegistries } = makeHost()
   apply(ctx, tempConfig())
-  assert.equal(registeredTools[0].options.when({}), false)
+  const reg = includedRegistries[0]
+  assert.deepEqual(reg.getAll({}), [])
+  assert.deepEqual(reg.getAll({ id: 'x' }), [])
+})
+
+test('可见性：真实 DSH 会话形态（无 events 数组、只有 snapshotEvents）也能激活', () => {
+  const { ctx, includedRegistries } = makeHost()
+  apply(ctx, tempConfig())
+  const reg = includedRegistries[0]
+  const events = [cmdRun('')]
+  const agent = {
+    id: 'dsh-like',
+    session: {
+      header: { cwd: 'D:/x' },
+      snapshotEvents: () => events,
+      get seq() { return events.length },
+    },
+  }
+  assert.ok(reg.getAll(agent).length >= 20, 'snapshotEvents 形态应能读到 /hd 激活')
+  events.push(cmdRun('off'))
+  assert.deepEqual(reg.getAll(agent), [], '/hd off 后应立即隐藏')
 })
 
 test('隔离：项目内会话注册 /hd', () => {

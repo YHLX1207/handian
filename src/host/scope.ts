@@ -37,7 +37,7 @@ export interface ScopeInfo {
 }
 
 /** 从工具执行上下文里取 cwd。不同版本字段位置可能不同，都试一遍。 */
-export function cwdFromExec(exec: unknown): string {
+function cwdFromExec(exec: unknown): string {
   const e = exec as Record<string, unknown> | undefined
   const candidates: unknown[] = [
     (e?.agent as Record<string, unknown> | undefined)?.session,

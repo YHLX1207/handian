@@ -4,7 +4,7 @@
  * `tools.ts` 保留作用域守卫与总调度；各领域模块（`ui.ts` / `kb.ts` / `mod.ts` / `ops.ts`）
  * 只声明"有哪些工具"，通过 `ToolContext` 拿到 `reg`、`runtime` 与公共辅助。
  *
- * 为什么要拆：原 `tools.ts` 一文件 1442 行、25 个工具平铺，review 困难。
+ * 为什么要拆：原 `tools.ts` 一文件 1442 行、全部工具平铺，review 困难。
  */
 import path from 'node:path'
 import type { Runtime } from '../index.ts'

@@ -8,7 +8,7 @@
 ```
 DSH 宿主进程
 ├── 宿主侧 src/host/          ← TypeScript，构建为 lib/host/*.js
-│   ├── 23 个 hd_* 工具      注册到 DSH tools（when 按会话激活）
+│   ├── 23 个 hd_* 工具      注册到 DSH tools（按 agent 可见性，/hd 才出现）
 │   ├── 42 条 /handian/api/* 路由（内嵌面板用）
 │   └── 斜杠命令 /hd          按会话注册（agent.ctx），不常驻
 └── 客户端 src/client/         ← 内嵌面板（单入口 bundle），通过 HTTP 取数

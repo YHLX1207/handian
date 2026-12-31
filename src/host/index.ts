@@ -44,7 +44,10 @@ export const inject: string[] = []
 interface Ctx {
   inject?: (names: string[], cb: (sub: Ctx) => void) => void
   effect?: (fn: () => void | (() => void), label?: string) => void
-  tools?: { register: (tool: unknown) => () => void }
+  tools?: {
+    register: (tool: unknown) => () => void
+    include?: (registry: unknown) => () => void
+  }
   logger?: { info?: (m: string) => void; warn?: (m: string) => void }
   webServer?: { register: (spec: unknown) => () => void }
   /** 事件订阅（用于 agent/created 等）。Cordis 提供。 */
@@ -209,7 +212,7 @@ export function apply(ctx: Ctx, config: Config = {}): void {
   // ── 斜杠命令：按会话、按项目唤醒（2026-12-11 改为隔离版）──────
   //
   // 为什么是命令而不是常驻工具：`ctx.commands` 的注册/执行/输出**都不进入模型请求**
-  // （不占 token、不影响缓存）；工具本身再由 `when` 控制可见性。
+  // （不占 token、不影响缓存）；工具本身由 `tools.ts` 的按 agent 可见性控制。
   //
   // **隔离**（用户 2026-12-11 强调的核心）：
   //   ① 只在**汉化项目内**的会话注册 —— 别的项目的命令面板看不到 `/hd`；
