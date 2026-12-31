@@ -119,12 +119,12 @@
     const TAB_LIST: TabMeta[] = [
       { id: 'overview', label: '概览', desc: '知识量、类型分布、体检摘要与数据位置' },
       { id: 'kb', label: '知识', desc: '检索、浏览、编辑知识；改动先提交候选，批准后才落库' },
-      { id: 'review', label: '审查', desc: '模组升级的人工审查：旧/新英文对照、逐条改写、智能建议、三源依据；审查通过自动进入待上传' },
+      { id: 'review', label: '审查', desc: '译文审查与知识候选队列：批准/拒绝、结构化 diff、冲突合并' },
       { id: 'scan', label: '体检', desc: '全库体检、增量问题、规则对照、界面域分析' },
       { id: 'look', label: '对照', desc: '原版语料 / 术语库 / 我们的译法三源对照；含术语回流' },
       { id: 'versions', label: '版本与变更', desc: '版本历史 / 回退；按内容哈希看哪些文件真的变了' },
-      { id: 'settings', label: '设置', desc: '审查、注入、体检、存储迁移与多知识库' },
-      { id: 'tools', label: '工具', desc: '自动流水线、模组档案、导入导出、诊断' },
+      { id: 'settings', label: '设置', desc: '注入、体检、存储迁移与导入导出' },
+      { id: 'tools', label: '工具', desc: '自动流水线、模组档案、诊断' },
     ]
     const TAB_META: Record<string, TabMeta> = Object.fromEntries(
       TAB_LIST.map((t) => [t.id, t]),
