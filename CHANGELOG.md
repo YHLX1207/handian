@@ -2,6 +2,19 @@
 
 本文件记录汉典（Handian）的**实质性变化**。格式按版本倒序，类型分组参考 Keep a Changelog。
 
+## 2.6.5 — 2026-12-31
+
+### 修工具全局泄露 / 提示词激活失效
+
+- **修工具可见性失效（严重）**：旧代码用 `tools.register(def, { when })` 按会话隐藏工具，但当前 DSH `register` 只有一个参数，第二个参数被忽略，导致 23 个 `hd_*` 工具全局常驻——未执行 `/hd` 的会话（含其他项目）也能看到并调用。改为 `ctx.tools.include(按 agent 过滤的 registry)`：公开 `getAll(scope)` 按「该 agent 是否已 `/hd` 唤醒」现算，未唤醒返回 `[]`（不进声明、不分派），`/hd` / `/hd off` 立即生效。
+- **修会话激活读取**：真实 DSH 的 `Session` 不暴露 `events` 数组（只有 `snapshotEvents()` / `ownEvents()`），早先 `getActivation` 永远读不到日志 → `isHandianActive` 恒为 false。现在依次兼容 `events` / `snapshotEvents()` / `ownEvents()`，并改为 WeakMap 缓存 + 增量折叠。
+- **执行期兜底**：`guard` 在工具执行时再做一次「本会话已唤醒」校验（拒绝返回 `NOT_ACTIVATED`），未拿 cwd 的旧调用保持兼容；`cwdFromExec` 作用域判定维持 fail-closed。
+- **测试**：`wiring.test.mjs` 改为断言「未唤醒 agent 的 getAll 为空 / `/hd` 后有全部工具 / `/hd off` 后清空 / 真实 DSH 形态（`snapshotEvents`、无 events 数组）也能激活」。
+
+### 验证
+
+- **617 通过 / 0 跳过 / 0 失败**（本机全量数据）、**tsc 0 error**、**39 / 39 自检**、**0 lint error / 0 warn**、`parity:fixture` 与真实语料指纹一致。
+
 ## 2.6.4 — 2026-12-31
 
 ### 删掉七处低使用/重复功能 + 修 lint 失效 + 清理残留
