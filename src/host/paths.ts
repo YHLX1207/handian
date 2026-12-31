@@ -179,7 +179,7 @@ export function locationPointerFile(kbRoot: string): string {
  * 读指针。**容错**：文件不存在、读不了、JSON 坏了、路径不绝对——
  * 一律返回 null 让上层回退，绝不因为一个指针文件让知识库起不来。
  */
-export function readLocationPointer(kbRoot: string): string | null {
+function readLocationPointer(kbRoot: string): string | null {
   const file = locationPointerFile(kbRoot)
   try {
     if (!fs.existsSync(file)) return null
@@ -358,7 +358,7 @@ export function resolveProjectRoot(
  *
  * 容错：文件不存在/坏 JSON/字段为空 → 一律 null，让上层回退。
  */
-export function readProjectRootPointer(): string | null {
+function readProjectRootPointer(): string | null {
   try {
     const file = path.join(dshHome(), 'handian-location.json')
     if (!fs.existsSync(file)) return null
@@ -386,7 +386,7 @@ export function dshHome(): string {
  * 若照用会「打开一个空库」——审核队列、版本、指纹全部看不见，
  * 而且看起来像数据丢了。宁可回退到默认，也不要静默开空库。
  */
-export function readKbRootPointer(): string | null {
+function readKbRootPointer(): string | null {
   try {
     const file = path.join(dshHome(), 'handian-location.json')
     if (!fs.existsSync(file)) return null

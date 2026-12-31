@@ -220,7 +220,7 @@ function splitTopLevel(s: string): string[] {
 }
 
 /** 标量：布尔、数字、null、引号串、内联数组/映射、普通字符串。 */
-export function parseScalar(v: string): unknown {
+function parseScalar(v: string): unknown {
   const s = v.trim()
   if (s === '') return ''
   if (s === 'true') return true

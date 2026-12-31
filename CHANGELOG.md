@@ -2,6 +2,27 @@
 
 本文件记录汉典（Handian）的**实质性变化**。格式按版本倒序，类型分组参考 Keep a Changelog。
 
+## 2.6.4 — 2026-12-31
+
+### 删掉七处低使用/重复功能 + 修 lint 失效 + 清理残留
+
+- **删除自动批准链路**：`autoApproveEligible` / `diffLineCount`、`POST /api/review {action:'auto'}`、旧设置项与文档说明全部移除（这些入口早已永远失败，且客户端从未调用）。
+- **删除多知识库**：`kbs.ts`、`hd_kb` 工具、`GET/POST /api/kbs`、设置页整块 UI、`KbEntry` 类型与 `kbs` 表全部移除（真实数据 0 行、无注册表文件）。
+- **删除反馈**：`feedback.ts`、`hd_feedback` 工具、`GET/POST /api/feedback`、知识页「有用/没用」按钮与 `feedback` 表全部移除（历史仅 6 条、无决策产出）。
+- **清理面板死代码**：删除拆页后遗留的 15 个死状态/函数（约 180 行）、`TAB_ICONS` 中 8 个无页签对应的图标、`loadTabAuto`。
+- **合并重复入口**：模组页「界面域」子页签移除，统一走「体检 → 界面域」；工具页保留跳转入口。
+- **删除两条死路由**：`GET /api/prep`、`GET /api/review/one`（客户端零引用、文档零提及）。
+- **文案与行为对齐**：`hd_settings` / `hd_backup` 描述改为当前功能；知识页「只看草稿」改为「只看未批准」；术语回流确认框去掉过时的 `build.py` 提示。
+- **修 lint 失效规则**：`scripts/lint.mjs` 的 `stripNoise` 改为词法顺序扫描（字符串里的 `/**` 不再吞掉后续代码），未使用 import 检查恢复生效并扫出 1 处；`tests/lint.test.mjs` 递归扫 `src/host` 子目录。
+- **清未使用 import 与内部导出**：删除 `patch.ts`/`scan.ts`/`tools/kb.ts`/`tools/mod.ts` 的 8 处未使用 import；10 个纯内部导出收回 `export`。
+- **构建清理孤儿产物**：`scripts/build.mjs` 构建后删除 `lib/` 中源码已删除的 `.js`（本次清掉 `kbs.js`、`feedback.js`）。
+- **数据库迁移**：启动时 `DROP TABLE IF EXISTS kbs / feedback`，并删除旧 `autoApprove*` 设置行（下一版清理）。
+
+### 验证
+
+- **616 通过 / 0 跳过 / 0 失败**（本机全量数据）、**tsc 0 error**、**39 / 39 自检**、**0 lint error / 0 warn**、`npm run parity:fixture` **18/18 一致**。
+- 工具 25 → **23**，HTTP 路由 48 → **42**，源码 74 → **72** 个文件。
+
 ## 2.6.3 — 2026-12-30
 
 ### 核验后补的三处边界修复 + 跨平台 parity 稳定

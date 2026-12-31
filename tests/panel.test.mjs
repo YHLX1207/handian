@@ -168,12 +168,12 @@ test('路由：端点齐全且每条都能返回结构', async () => {
     const paths = routes.map((r) => r.path)
     for (const must of [
       '/handian/api/stats', '/handian/api/search', '/handian/api/doc',
-      '/handian/api/review', '/handian/api/scan', '/handian/api/prep',
+      '/handian/api/review', '/handian/api/scan',
       '/handian/api/look', '/handian/api/learn', '/handian/api/incremental',
       '/handian/api/client-report', '/handian/api/storage', '/handian/api/build',
       '/handian/api/settings', '/handian/api/export', '/handian/api/import',
       '/handian/api/review/diff', '/handian/api/review/merge',
-      '/handian/api/changes', '/handian/api/feedback', '/handian/api/kbs',
+      '/handian/api/changes',
       '/handian/api/moddiff', '/handian/api/audit', '/handian/api/audit/list',
       '/handian/api/stage/list', '/handian/api/stage/promote',
     ]) {
@@ -185,10 +185,9 @@ test('路由：端点齐全且每条都能返回结构', async () => {
       const out = r.handler({ query: {} })
       assert.ok(out && typeof out === 'object', `${r.path} 应返回对象`)
       // 需要参数的端点：空参数时返回 ok:false 是正确行为，不是故障
-      // （`doc` 需要 slug、`review/one` 与 `review/diff` 需要 id）
+      // （`doc` 需要 slug、`review/diff` 需要 id）
       const needsParam = [
         '/handian/api/doc',
-        '/handian/api/review/one',
         '/handian/api/review/diff',
         '/handian/api/moddiff',
         '/handian/api/audit',

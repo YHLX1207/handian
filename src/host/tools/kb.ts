@@ -4,9 +4,7 @@
 import { counts, conflictView, createProposal, getProposal, listProposals, resolveConflict, unreject } from '../review.ts'
 import { listVersions, structuredVersions } from '../docvers.ts'
 import { renderRules, rulesTable } from '../rules.ts'
-import { add as feedbackAdd, currentSentiment as feedbackSentiment, recent as feedbackRecent, stats as feedbackStats } from '../feedback.ts'
 import { peek as changePeek, reset as changeReset, snapshot as changeSnapshot, stats as changeStats } from '../changes.ts'
-import { read as readSettings } from '../settings.ts'
 import { type ToolCtx, OUTPUT, str, num } from './shared.ts'
 import { resolveScope, assertWritable } from '../scope.ts'
 
@@ -282,43 +280,6 @@ export function registerKbTools(ctx: ToolCtx): void {
         }
       } catch (e) {
         return { ok: false, error: (e as Error).message }
-      }
-    },
-  })
-
-  // ── 反馈 ─────────────────────────────────────────────────────────
-  reg({
-    name: 'hd_feedback',
-    description:
-      '记一条知识反馈（有用 / 没用），或查看反馈统计。**只追加**：要改主意就再记一条。' +
-      '用于事后发现「哪些知识真的被用上、哪些写了没人看」。',
-    parameters: {
-      type: 'object',
-      additionalProperties: false,
-      properties: {
-        slug: { type: 'string', description: '给 slug 就记一条反馈' },
-        helpful: { type: 'boolean', description: '是否有用，默认 true' },
-        note: { type: 'string', description: '可选的说明' },
-        view: { type: 'boolean', description: '只看统计与最近记录，不记' },
-      },
-    },
-    output: OUTPUT,
-    async execute(args) {
-      const rt = runtime()
-      const slug = str(args.slug)
-      if (!slug || args.view === true) {
-        return {
-          ok: true,
-          stats: feedbackStats(rt.db),
-          recent: feedbackRecent(rt.db, 20),
-        }
-      }
-      const out = feedbackAdd(rt.db, slug, args.helpful !== false, str(args.note))
-      return {
-        ok: true,
-        recorded: out,
-        stats: feedbackStats(rt.db),
-        sentiment: feedbackSentiment(rt.db, slug),
       }
     },
   })

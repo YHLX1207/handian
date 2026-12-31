@@ -20,7 +20,16 @@ test('清理：4 个未使用的 import 已移除', () => {
 })
 
 test('清理：全仓 import 名都在文件里被用过（规则化）', async () => {
-  const files = fs.readdirSync(path.join(ROOT, 'src', 'host')).filter((f) => f.endsWith('.ts'))
+  // 递归收集 src/host 下全部 .ts（含 tools/ 与 routes/ 子目录）
+  const files = []
+  const walk = (d) => {
+    for (const ent of fs.readdirSync(d, { withFileTypes: true })) {
+      const full = path.join(d, ent.name)
+      if (ent.isDirectory()) walk(full)
+      else if (ent.name.endsWith('.ts')) files.push(path.relative(path.join(ROOT, 'src', 'host'), full))
+    }
+  }
+  walk(path.join(ROOT, 'src', 'host'))
   const bad = []
   for (const f of files) {
     const t = SRC(f)
@@ -36,11 +45,11 @@ test('清理：全仓 import 名都在文件里被用过（规则化）', async 
   assert.equal(bad.length, 0, '未使用的 import：\n' + bad.join('\n'))
 })
 
-test('④ 内部辅助：7 个纯自用函数**不再 export**（避免误当对外 API）', async () => {
+test('④ 内部辅助：纯自用函数**不再 export**（避免误当对外 API）', async () => {
   const cases = [
     ['changes.js', 'hashFile'], ['changes.js', 'loadState'],
     ['incremental.js', 'itemIdentity'],
-    ['kbs.js', 'defaultRegistry'], ['kbs.js', 'docsAt'], ['docvers.js', 'getVersion'],
+    ['docvers.js', 'getVersion'],
   ]
   for (const [f, name] of cases) {
     const m = await imp(f)

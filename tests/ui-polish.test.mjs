@@ -191,11 +191,10 @@ test('搜索防抖：scheduleSearch + 计时器 250ms + 序号丢弃过期响应
   assert.match(SRC, /onChange: \(e: any\) => \{[\s\S]{0,120}?scheduleSearch\(e\.target\.value\)/, '输入框 onChange 应走防抖')
 })
 
-test('概览：有「去体检 / 去审查」入口；模组界面域有摘要与跳转', () => {
+test('概览：有「去体检 / 去审查」入口；模组页有界面域跳转入口', () => {
   const parts = path.join(REPO_ROOT, 'src', 'client', 'parts')
   const ov = fs.readFileSync(path.join(parts, 'tab_overview.ts'), 'utf8')
   assert.match(ov, /去体检/); assert.match(ov, /去审查/)
   const mod = fs.readFileSync(path.join(parts, 'tab_mod.ts'), 'utf8')
-  assert.match(mod, /看完整界面域分析/)
-  assert.match(mod, /同英文不同译/)
+  assert.match(mod, /去体检看界面域/)
 })

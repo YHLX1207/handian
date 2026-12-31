@@ -1,18 +1,13 @@
 /**
  * 工具注册 · mod 领域（由 `tools.ts` 的 registerTools 调度）。
  */
-import { runScan } from '../scan.ts'
 import { scanAll, scanFile, sourceDir as modSourceDir } from '../modscan.ts'
 import { diffVersions as modDiffVersions } from '../moddiff.ts'
 import { coverage as modProfileCoverage, draftProfile as modProfileDraft } from '../modprofile.ts'
 import { runAuto } from '../automode.ts'
-import fs from 'node:fs'
 import path from 'node:path'
-import os from 'node:os'
 import { type ToolCtx, OUTPUT, str, num } from './shared.ts'
-import { assertSafePath } from './shared.ts'
 import { assertWritable, resolveScope } from '../scope.ts'
-import { findCheckScript } from '../automode.ts'
 
 export function registerModTools(ctx: ToolCtx): void {
   const { reg, runtime } = ctx
@@ -128,7 +123,7 @@ export function registerModTools(ctx: ToolCtx): void {
       '`action=draft`：按成果文件生成档案候选 —— 条目数/界面域/术语库已声明译法/' +
       '原版语料查不到的英文/本文件内多译/跨文件分歧/**核心设定（译文实证）**，' +
       '全部是可核对的事实（题材按词频判断、按界面域列代表条目，不编剧情）。' +
-      '已有同 id 档案时走 `update` 候选（不覆盖）。`dryRun` 只回正文不建候选。' +
+      '已有同 id 档案时走 `update` 候选（不覆盖）。**默认预演**（`dryRun` 缺省为 true，只回正文不建候选）。' +
       '**这是汉典维护工作的一部分**：每轮收尾应让覆盖率 100%，且每篇档案都有核心设定。' +
       '目录职责见 `00_索引/知识库结构说明.md`。',
     parameters: {
@@ -137,7 +132,7 @@ export function registerModTools(ctx: ToolCtx): void {
       properties: {
         action: { type: 'string', description: 'coverage（默认，看覆盖）/ draft（生成候选）' },
         file: { type: 'string', description: 'draft 时的成果文件（相对项目根或绝对路径）' },
-        dryRun: { type: 'boolean', description: '只回正文、不建候选（默认 true 对 draft 生效前先预览）' },
+        dryRun: { type: 'boolean', description: '只回正文、不建候选（默认 true）' },
         force: { type: 'boolean', description: '正文与现有档案一致时也提交候选' },
       },
     },
@@ -161,7 +156,7 @@ export function registerModTools(ctx: ToolCtx): void {
           const f = str(args.file)
           if (!f) return { ok: false, error: 'draft 需要 file' }
           const out = modProfileDraft(rt.db, rt.paths, f, {
-            dryRun: args.dryRun === true,
+            dryRun: args.dryRun !== false,
             force: args.force === true,
             actor: 'agent',
           })

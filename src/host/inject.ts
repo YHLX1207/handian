@@ -67,7 +67,6 @@ export const WORK_PROTOCOL = `## 汉典工作模式（本会话已通过 /hd 唤
    - 知识沉淀：\`hd_propose\`（**必须带来源**，进审核队列）
    - 版本对比：\`hd_moddiff\`（模组升级后哪些 key 英文变了，纯事实）
    - 体检：\`hd_scan\` / \`hd_incremental\`
-   - 反馈：\`hd_feedback\` 记本次有用/没用
 7. **报告**：改了什么、依据是什么、门禁结果、维护动作、待人工项。不要静默结束。
 
 ### 批量任务（steer 消息给了任务列表时）

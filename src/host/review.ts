@@ -160,64 +160,6 @@ function decide(db: Db, id: string, status: string, note: string, actor: string)
   logEntry(db, id, status, note, actor)
   return getProposal(db, id) as Proposal
 }
-/** 差异行数（新增 + 删除），用于自动批准阈值。 */
-export function diffLineCount(db: Db, slug: string, newBody: string): number {
-  const cur = getDoc(db, slug)
-  const oldLines = (cur?.body ?? '').split('\n')
-  const newLines = (newBody ?? '').split('\n')
-  // 简易 LCS 行数差：不做完整 diff，只数「不在对方里」的行数
-  const oldSet = new Map<string, number>()
-  for (const l of oldLines) oldSet.set(l, (oldSet.get(l) ?? 0) + 1)
-  const newSet = new Map<string, number>()
-  for (const l of newLines) newSet.set(l, (newSet.get(l) ?? 0) + 1)
-  let added = 0
-  let removed = 0
-  for (const [l, n] of newSet) {
-    const have = oldSet.get(l) ?? 0
-    if (n > have) added += n - have
-  }
-  for (const [l, n] of oldSet) {
-    const have = newSet.get(l) ?? 0
-    if (n > have) removed += n - have
-  }
-  return added + removed
-}
-/**
- * 自动批准是否够格。返回 [是否, 原因]。
- *
- * `settings` 省略时**从库里读**（`settings.ts`）——
- * 这样调用方不必自己拼装，也就不会因为漏传而让开关形同虚设。
- */
-export function autoApproveEligible(
-  db: Db,
-  id: string,
-  settings?: { autoApprove: boolean; autoApproveMaxDiffLines: number; autoApproveKinds: string[] },
-): [boolean, string] {
-  if (!settings) {
-    // 自动批准不再作为可配置项暴露（设置里只保留常用项）；默认关闭。
-    settings = { autoApprove: false, autoApproveMaxDiffLines: 10, autoApproveKinds: ['convention', 'issue'] }
-  }
-  if (!settings.autoApprove) return [false, '自动批准未开启（设置里可开）']
-  const p = getProposal(db, id)
-  if (!p) return [false, '候选不存在']
-  if (p.status !== 'pending') return [false, `候选已是 ${p.status}`]
-  if (p.action !== 'update') return [false, `${p.action} 不自动批准（只放行 update）`]
-  if (!getDoc(db, p.targetSlug)) return [false, '目标知识不存在']
-  if (contentHash(db, p.targetSlug) !== p.baseVersion) {
-    return [false, '目标在候选提交后已被改动']
-  }
-  const kind = p.payload.kind ?? getDoc(db, p.targetSlug)?.kind ?? ''
-  if (settings.autoApproveKinds.length && !settings.autoApproveKinds.includes(kind)) {
-    return [false, `kind=${kind} 不在自动批准范围`]
-  }
-  if (typeof p.payload.body === 'string') {
-    const n = diffLineCount(db, p.targetSlug, p.payload.body)
-    if (n > settings.autoApproveMaxDiffLines) {
-      return [false, `差异 ${n} 行 > 阈值 ${settings.autoApproveMaxDiffLines}`]
-    }
-  }
-  return [true, '满足自动批准条件']
-}
 /** 批准候选 → 落正式库。 */
 export function approve(
   db: Db,

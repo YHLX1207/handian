@@ -18,7 +18,6 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
-import type { Db } from './db/db.ts'
 import type { Paths } from './paths.ts'
 import { projectRoot } from './paths.ts'
 

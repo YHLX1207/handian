@@ -5,7 +5,6 @@ import path from 'node:path'
 import { resetRuntime } from '../index.ts'
 import { stats } from '../store.ts'
 import { runScan } from '../scan.ts'
-import { buildPrep, renderPrep } from '../prep.ts'
 import { look, renderLook } from '../look.ts'
 import { mine, appendToManual, rebuildTerms as learnRebuildTerms } from '../learn.ts'
 import { incrementalStatus, runIncremental, resetIncremental } from '../incremental.ts'
@@ -15,8 +14,6 @@ import { resolvePaths } from '../paths.ts'
 import { describe as describeSettings, read as readSettings, reset as resetSettings, write as writeSettings } from '../settings.ts'
 import { exportAllJson, exportAllMd, exportDocMd, importDocs, importKnowledgeFiles } from '../transfer.ts'
 import { peek as changePeek, reset as changeReset, snapshot as changeSnapshot, stats as changeStats } from '../changes.ts'
-import { add as feedbackAdd, forDoc as feedbackFor, stats as feedbackStats } from '../feedback.ts'
-import { add as kbsAdd, list as kbsList, remove as kbsRemove, searchMulti as kbsSearch, setDefault as kbsSetDefault, stats as kbsStats } from '../kbs.ts'
 import type { Runtime } from '../index.ts'
 import type { RouteSpec } from '../route.ts'
 export function routes_kb(rt: () => Runtime, q: (req: { query?: Record<string, string> }, k: string) => string): RouteSpec[] {
@@ -41,20 +38,6 @@ export function routes_kb(rt: () => Runtime, q: (req: { query?: Record<string, s
             /** 该发现的总条目数（面板据此提示「另有 N 条未列出」） */
             total: f.items.length,
           })),
-        }
-      },
-    },
-
-    {
-      method: 'GET',
-      path: '/handian/api/prep',
-      handler: (req) => {
-        const r = rt()
-        try {
-          const pack = buildPrep(r.paths, q(req, 'file'))
-          return { ok: true, pack, text: renderPrep(pack) }
-        } catch (e) {
-          return { ok: false, error: (e as Error).message }
         }
       },
     },
@@ -329,80 +312,6 @@ export function routes_kb(rt: () => Runtime, q: (req: { query?: Record<string, s
         const act = String(body?.action ?? 'snapshot')
         if (act === 'reset') return { ok: true, ...changeReset(r.paths) }
         return { ok: true, ...changeSnapshot(r.paths) }
-      },
-    },
-
-    {
-      method: 'GET',
-      path: '/handian/api/feedback',
-      handler: (req) => {
-        const r = rt()
-        const slug = q(req, 'slug')
-        return {
-          ok: true,
-          stats: feedbackStats(r.db),
-          ...(slug ? { forDoc: feedbackFor(r.db, slug) } : {}),
-        }
-      },
-    },
-
-    {
-      method: 'POST',
-      path: '/handian/api/feedback',
-      handler: (_req, body) => {
-        const r = rt()
-        const slug = String(body?.slug ?? '')
-        if (!slug) return { ok: false, error: '需要 slug' }
-        const out = feedbackAdd(r.db, slug, body?.helpful !== false, String(body?.note ?? ''))
-        return { ok: true, ...out, stats: feedbackStats(r.db) }
-      },
-    },
-
-    {
-      method: 'GET',
-      path: '/handian/api/kbs',
-      handler: (req) => {
-        const r = rt()
-        const query = q(req, 'q')
-        const base = { ok: true, kbs: kbsList(r.paths), stats: kbsStats(r.paths, r.db) }
-        if (!query) return base
-        const ids = q(req, 'kb').split(',').map((x) => x.trim()).filter(Boolean)
-        return {
-          ...base,
-          query,
-          crossKb: true,
-          results: kbsSearch(r.paths, r.db, query, {
-            ...(ids.length ? { kbIds: ids } : {}),
-            limit: Number(q(req, 'limit') || 30) || 30,
-          }),
-        }
-      },
-    },
-
-    {
-      method: 'POST',
-      path: '/handian/api/kbs',
-      handler: (_req, body) => {
-        const r = rt()
-        const act = String(body?.action ?? '')
-        try {
-          if (act === 'add') {
-            const added = kbsAdd(r.paths, String(body?.id ?? ''), String(body?.root ?? ''), {
-              name: body?.name ? String(body.name) : undefined,
-              scope: body?.scope ? (String(body.scope) as 'user' | 'project') : undefined,
-            })
-            return { ok: true, added, kbs: kbsList(r.paths) }
-          }
-          if (act === 'remove') {
-            return { ok: true, ...kbsRemove(r.paths, String(body?.id ?? '')), kbs: kbsList(r.paths) }
-          }
-          if (act === 'use') {
-            return { ok: true, ...kbsSetDefault(r.paths, String(body?.id ?? '')), kbs: kbsList(r.paths) }
-          }
-          return { ok: false, error: `未知动作：${act}（add / remove / use）` }
-        } catch (e) {
-          return { ok: false, error: (e as Error).message, code: 'KBS_INVALID' }
-        }
       },
     },
 

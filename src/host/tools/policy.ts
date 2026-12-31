@@ -25,6 +25,6 @@ export const OUTSIDE_POLICY: Record<string, 'empty' | 'deny'> = {
   hd_review: 'empty',
   hd_export: 'empty',
   // 其余一律 deny（hd_get / hd_prep / hd_propose / hd_incremental /
-  // hd_learn / hd_moddiff / hd_feedback / hd_conflict /
-  // hd_kb / hd_settings / hd_backup / hd_import …）
+  // hd_learn / hd_moddiff / hd_conflict /
+  // hd_settings / hd_backup / hd_import …）
 }

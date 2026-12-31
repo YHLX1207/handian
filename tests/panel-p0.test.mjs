@@ -113,7 +113,6 @@ const fakeFetch = async (url, init) => {
   if (p === '/handian/api/incremental') return ok({ ok: true, status: {}, new: 0, known: 0, vanished: [], created: [], dryRun: true })
   if (p === '/handian/api/settings') return ok({ ok: true, items: [], settings: [] })
   if (p === '/handian/api/storage') return ok({ ok: true })
-  if (p === '/handian/api/kbs') return ok({ ok: true, kbs: [], stats: {} })
   if (p === '/handian/api/rules') return ok({ ok: true, rows: [] })
   if (p === '/handian/api/modscan') return ok({ ok: true, totals: {}, byFile: [] })
   if (p === '/handian/api/review') return ok({ ok: true, counts: {}, proposals: [] })

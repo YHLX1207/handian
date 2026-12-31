@@ -126,6 +126,26 @@ function main() {
     errors.forEach((e) => console.error('  ' + e))
     process.exit(1)
   }
+  // 清理孤儿产物：源码已删除的 .js 不该继续留在 lib/ 里（否则会被打进包、
+  // 被安装副本复制，甚至被误 import）。只删「lib 里有、src 里没有对应 .ts」的。
+  if (!CHECK_ONLY) {
+    const expected = new Set(files.map((f) => path.join(LIB, path.relative(SRC, f).replace(/\.ts$/, '.js'))))
+    const prune = (dir) => {
+      if (!fs.existsSync(dir)) return 0
+      let n = 0
+      for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+        const p = path.join(dir, ent.name)
+        if (ent.isDirectory()) n += prune(p)
+        else if (ent.name.endsWith('.js') && !expected.has(p)) {
+          fs.rmSync(p, { force: true })
+          n++
+        }
+      }
+      return n
+    }
+    const pruned = prune(LIB)
+    if (pruned) console.log(`清理孤儿产物：${pruned} 个 .js（源码已删除）`)
+  }
   console.log(`${CHECK_ONLY ? '语法校验' : '构建'}通过：${ok} 个文件` +
     (CHECK_ONLY ? '' : ` → lib/（构建时刻 ${builtAt}）`))
 }

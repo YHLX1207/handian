@@ -1,9 +1,7 @@
 /**
- * kbs（多知识库）/ feedback（反馈）/ changes（变更检测）测试。
+ * changes（变更检测）测试。
  *
- * 这四项都是 Python 版有、TS 版重写时丢了的回归项：
- *   - kbs / feedback：schema 里早就有表，但**没有任何读写代码**（表空转）
- *   - changes：`hd_incremental` 需要它才知道「哪些译文变过」
+ * 判据是内容哈希（不是修改时间）；git 可用时作为加成。
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -20,8 +18,6 @@ const imp = (rel) => import('file:///' + path.join(LIB, rel).replace(/\\/g, '/')
 const P = await imp('paths.js')
 const dbMod = await imp('db/db.js')
 const store = await imp('store.js')
-const KB = await imp('kbs.js')
-const FB = await imp('feedback.js')
 const CH = await imp('changes.js')
 const S = await imp('settings.js')
 
@@ -65,196 +61,6 @@ function put(ctx, slug, title, body) {
   store.writeDoc(ctx.db, ctx.paths, doc)
   return doc
 }
-
-// ── kbs ────────────────────────────────────────────────────────────
-
-test('kbs：没有注册表时 → 只有一个「本库」（单库行为不变）', () => {
-  const c = fresh()
-  try {
-    const reg = KB.load(c.paths)
-    assert.equal(reg.kbs.length, 1)
-    assert.equal(path.resolve(reg.kbs[0].root), path.resolve(c.paths.kbRoot))
-    assert.equal(reg.kbs[0].scope, 'project')
-    assert.ok(!fs.existsSync(KB.registryPath(c.paths)), '不该凭读写注册表')
-  } finally { c.cleanup() }
-})
-
-test('kbs：注册表在知识库根（不在 .hd/），删了不影响知识', () => {
-  const c = fresh()
-  try {
-    const f = KB.registryPath(c.paths)
-    assert.equal(f, path.join(c.paths.kbRoot, 'hd-kbs.yml'))
-    assert.ok(!f.includes('.hd'), '**不能放 .hd/ 里** —— 派生态会被删/被迁移')
-  } finally { c.cleanup() }
-})
-
-test('kbs：注册另一个库（只登记，不复制内容）', () => {
-  const c = fresh()
-  const other = freshKb('另一库')
-  try {
-    const added = KB.add(c.paths, '共享', other.kb, { name: '共享库', scope: 'user' })
-    assert.equal(added.id, '共享')
-    assert.equal(added.scope, 'user')
-    assert.ok(fs.existsSync(KB.registryPath(c.paths)))
-    // 另一个库的内容没被复制过来
-    const before = fs.readdirSync(path.join(c.kb, '50_知识')).length
-    assert.equal(before, 0, '本库不该多出别人的文件')
-    assert.deepEqual(KB.load(c.paths).kbs.map((k) => k.id).sort(), ['共享', '本库'].sort())
-  } finally { c.cleanup(); fs.rmSync(other.root, { recursive: true, force: true }) }
-})
-
-test('kbs：root 必须是绝对路径、scope 必须合法、id 不许重复', () => {
-  const c = fresh()
-  try {
-    assert.throws(() => KB.add(c.paths, 'x', 'relative/path'), /绝对路径/)
-    assert.throws(() => KB.add(c.paths, 'x', c.kb, { scope: 'weird' }), /scope/)
-    KB.add(c.paths, 'dup', c.kb)
-    assert.throws(() => KB.add(c.paths, 'dup', c.kb), /已有同名/)
-  } finally { c.cleanup() }
-})
-
-test('kbs：注销只是不再登记，**文件一个都不删**', () => {
-  const c = fresh()
-  const other = freshKb('另一库')
-  try {
-    fs.writeFileSync(path.join(other.kb, '50_知识', 'x.md'), '---\ntitle: 甲\n---\n正文', 'utf8')
-    KB.add(c.paths, '临时', other.kb)
-    const r = KB.remove(c.paths, '临时')
-    assert.equal(r.removed, '临时')
-    assert.ok(fs.existsSync(path.join(other.kb, '50_知识', 'x.md')), '对方文件必须还在')
-    assert.ok(r.note.includes('没删') || r.note.includes('不删'))
-  } finally { c.cleanup(); fs.rmSync(other.root, { recursive: true, force: true }) }
-})
-
-test('kbs：至少要留一个库（不许全注销）', () => {
-  const c = fresh()
-  try {
-    const reg = KB.load(c.paths)
-    assert.throws(() => KB.remove(c.paths, reg.kbs[0].id), /至少要保留一个/)
-  } finally { c.cleanup() }
-})
-
-test('kbs：设默认库', () => {
-  const c = fresh()
-  const other = freshKb('另一库')
-  try {
-    KB.add(c.paths, '乙库', other.kb)
-    KB.setDefault(c.paths, '乙库')
-    assert.equal(KB.load(c.paths).default, '乙库')
-    assert.equal(KB.resolve(c.paths), other.kb, '不给 id 应用默认库')
-    assert.throws(() => KB.setDefault(c.paths, '不存在'), /没有知识库/)
-  } finally { c.cleanup(); fs.rmSync(other.root, { recursive: true, force: true }) }
-})
-
-test('kbs：注册表损坏时安静回落默认（不让 YAML 搞挂知识库）', () => {
-  const c = fresh()
-  try {
-    fs.writeFileSync(KB.registryPath(c.paths), '{ 这不是合法 YAML : : :', 'utf8')
-    const reg = KB.load(c.paths)
-    assert.equal(reg.kbs.length, 1, '应回落默认')
-    assert.equal(path.resolve(reg.kbs[0].root), path.resolve(c.paths.kbRoot))
-  } finally { c.cleanup() }
-})
-
-test('kbs：跨库检索能读到另一个库的知识，并标注来源', () => {
-  const c = fresh()
-  const other = freshKb('另一库')
-  try {
-    // 另一库里放一篇「只有它有」的知识
-    fs.writeFileSync(
-      path.join(other.kb, '50_知识', 'only-there.md'),
-      '---\nid: only-there\nschema: 2\ntitle: 只在另一库\ntitle2: x\nkind: issue\nstatus: approved\nverifyState: observed\nconfidence: high\n---\n\n独特内容桨叶\n',
-      'utf8')
-    put(c, 'here', '本库的', '本库内容')
-    KB.add(c.paths, '乙库', other.kb)
-
-    const hits = KB.searchMulti(c.paths, c.db, '桨叶')
-    assert.ok(hits.length >= 1, '应能从另一库搜到')
-    assert.equal(hits[0].sourceKb, '乙库')
-    assert.equal(hits[0].isCurrentKb, false)
-
-    // 只搜本库 → 搜不到
-    const only = KB.searchMulti(c.paths, c.db, '桨叶', { kbIds: ['本库'] })
-    assert.equal(only.length, 0)
-  } finally { c.cleanup(); fs.rmSync(other.root, { recursive: true, force: true }) }
-})
-
-test('kbs：列出时报告每个库的真实状态', () => {
-  const c = fresh()
-  try {
-    put(c, 'a1', '甲', '正文')
-    const rows = KB.list(c.paths)
-    assert.equal(rows.length, 1)
-    assert.equal(rows[0].exists, true)
-    assert.equal(rows[0].docs, 1, '应数出真实篇数')
-    assert.equal(rows[0].isDefault, true)
-    assert.equal(rows[0].isCurrent, true)
-  } finally { c.cleanup() }
-})
-
-// ── feedback ───────────────────────────────────────────────────────
-
-test('feedback：记一条并读到', () => {
-  const c = fresh()
-  try {
-    put(c, 'f1', '甲', '正文')
-    const r = FB.add(c.db, 'f1', true, '有用')
-    assert.ok(r.id > 0)
-    const rows = FB.forDoc(c.db, 'f1')
-    assert.equal(rows.length, 1)
-    assert.equal(rows[0].helpful, true)
-    assert.equal(FB.currentSentiment(c.db, 'f1'), true)
-  } finally { c.cleanup() }
-})
-
-test('feedback：只追加 —— 改主意就再记一条，历史保留', () => {
-  const c = fresh()
-  try {
-    put(c, 'f2', '甲', '正文')
-    FB.add(c.db, 'f2', true, '第一印象好')
-    FB.add(c.db, 'f2', false, '后来发现不对')
-    const rows = FB.forDoc(c.db, 'f2')
-    assert.equal(rows.length, 2, '**两条都要在**，不更新不删除')
-    assert.equal(rows[0].helpful, false, '最新的在前')
-    assert.equal(FB.currentSentiment(c.db, 'f2'), false, '当前态度=最新那条')
-  } finally { c.cleanup() }
-})
-
-test('feedback：统计', () => {
-  const c = fresh()
-  try {
-    put(c, 'g1', '甲', '正文')
-    put(c, 'g2', '乙', '正文')
-    FB.add(c.db, 'g1', true)
-    FB.add(c.db, 'g2', false)
-    FB.add(c.db, 'g2', false)
-    const st = FB.stats(c.db)
-    assert.equal(st.total, 3)
-    assert.equal(st.helpful, 1)
-    assert.equal(st.unhelpful, 2)
-    assert.equal(st.docs, 2)
-  } finally { c.cleanup() }
-})
-
-test('feedback：没有反馈时 sentiment 是 null（不是 false）', () => {
-  const c = fresh()
-  try {
-    assert.equal(FB.currentSentiment(c.db, '不存在'), null)
-    assert.equal(FB.stats(c.db).total, 0)
-  } finally { c.cleanup() }
-})
-
-test('feedback：找出「明确被标为没用」的（用于发现该合并/删掉的）', () => {
-  const c = fresh()
-  try {
-    put(c, 'u1', '甲', '正文')
-    FB.add(c.db, 'u1', false)
-    FB.add(c.db, 'u1', false)
-    const bad = FB.unhelpfulDocs(c.db)
-    assert.equal(bad.length, 1)
-    assert.equal(bad[0].count, 2)
-  } finally { c.cleanup() }
-})
 
 // ── changes ────────────────────────────────────────────────────────
 

@@ -197,7 +197,7 @@ function expandDirectory(abs: string): string[] {
   return listJsonFiles(abs)
 }
 
-export function resolveTarget(
+function resolveTarget(
   target: string,
   projectRoot: string,
   cwd = '',

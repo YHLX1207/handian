@@ -43,19 +43,9 @@
         /** 自动流水线页 */
         const [autoFile, setAutoFile] = useState('')
         const [autoResult, setAutoResult] = useState<any>(null)
-        /** 模组页：子页签 / 档案覆盖 / 升级对比 */
-        const [modTab, setModTab] = useState('profile')
         const [modProfile, setModProfile] = useState<any>(null)
-        const [modDiffOld, setModDiffOld] = useState('')
-        const [modDiffNew, setModDiffNew] = useState('')
-        const [modDiffRes, setModDiffRes] = useState<any>(null)
-        /** 升级复核：逐 key 的校对标记（todo/keep）与改过的新译文 */
-        const [modDiffPick, setModDiffPick] = useState<Record<string, string>>({})
-        const [modDiffDraft, setModDiffDraft] = useState<Record<string, { newZh?: string }>>({})
         /** 行内三源对照：{ id, res } */
         const [modDiffLook, setModDiffLook] = useState<any>(null)
-        /** 校对建议筛选：all / high / medium / low；只看某类变更。 */
-        const [proofFilter, setProofFilter] = useState('all')
         /** 审查页的子视图：translation（译文审查，默认）/ knowledge（知识候选队列）。 */
         const [auditTab, setAuditTab] = useState('translation')
         /** 对照页子视图：look（三源对照）/ learn（术语回流）。 */
@@ -75,12 +65,6 @@
         const [auditFilter, setAuditFilter] = useState('all')
         /** 审查条目的分页上限（原先是硬截断 400 条）。 */
         const [auditLimit, setAuditLimit] = useState(200)
-        /** 待审查（新译/回流）文件列表：校对通过 → 待上传 */
-        const [stageFiles, setStageFiles] = useState<Array<{ lane: string; name: string; size: number; at: string }>>([])
-        /** 可对比的同名文件对（旧版本 vs 新版本），自动发现。 */
-        const [proofPairs, setProofPairs] = useState<Array<{ name: string; old: string; new: string; status: string }>>([])
-        /** 各阶段现有 JSON 文件：{ lane, names }，用于自动抓取与下拉选择。 */
-        const [proofFiles, setProofFiles] = useState<Array<{ lane: string; names: string[] }>>([])
         /** 诊断页 */
         const [diag, setDiag] = useState<any>(null)
         const [buildInfo, setBuildInfo] = useState<any>(null)
@@ -118,20 +102,6 @@
         const [storageTarget, setStorageTarget] = useState('')
         const [storagePre, setStoragePre] = useState<any>(null)
 
-        // 多知识库
-        const [kbs, setKbs] = useState<KbEntry[]>([])
-        const [kbStats, setKbStats] = useState<any>(null)
-        const [kbForm, setKbForm] = useState({ id: '', root: '', name: '', scope: 'project' })
-        const [kbQuery, setKbQuery] = useState('')
-        const [kbHits, setKbHits] = useState<any[]>([])
-        /**
-         * 多知识库列表**是否已加载过**。
-         *
-         * 为什么不能只看 `kbs.length`：为 0 时可能是「还在加载」也可能是
-         * 「真的一个都没注册」。早先一律显示「加载中…」，空库就永远转不出来。
-         */
-        const [kbLoaded, setKbLoaded] = useState(false)
-
         // 变更检测
         const [changes, setChanges] = useState<ChangesResult | null>(null)
 
@@ -148,7 +118,6 @@
         // 而服务端把它截到 100 → 分页条「显示 40 / 100」，页头却写 148 个，
         // 剩下 48 条既看不到也没提示。现在用服务端回的 `returned`。
         const pageLearn = usePaged(learn?.returned ?? (learn?.candidates || []).length, 40)
-        const pageKbHits = usePaged(kbHits.length, 30)
         const pageBackups = usePaged(backups.length, 20)
         /**
          * 审查队列也要分页（2026-10-31 加）。
@@ -159,9 +128,6 @@
          * 「全部批准」也只作用于这 50 条。
          */
         const pageReview = usePaged((review?.proposals || []).length, 20)
-
-        // 反馈（当前打开那篇的「当前态度」）
-        const [fbSentiment, setFbSentiment] = useState<boolean | null>(null)
 
         // 知识编辑（**提交为候选，不直接写库**）
         const [editMode, setEditMode] = useState(false)
@@ -250,13 +216,6 @@
           setDoc(d.document || null)
           setVerSlug(slug)          // 顺手把版本页的目标也设上
           setEditMode(false)
-          // 读这篇的「当前态度」（最新一条反馈）
-          setFbSentiment(null)
-          try {
-            const fb = await api('/handian/api/feedback', { slug })
-            const rows = fb.forDoc || []
-            if (rows.length) setFbSentiment(Boolean(rows[0].helpful))
-          } catch { /* 反馈读不到不影响看知识 */ }
         }), [guard])
 
         const loadReview = useCallback((status: string) => guard(async () => {
@@ -432,46 +391,6 @@
           pushToast('检查点已清空（下次全算新增）')
         }), [guard])
 
-        const loadKbs = useCallback(() => guard(async () => {
-          const d = await api('/handian/api/kbs')
-          setKbs(d.kbs || [])
-          setKbStats(d.stats || null)
-          setKbLoaded(true)
-        }), [guard])
-
-        const addKb = useCallback(() => guard(async () => {
-          if (!kbForm.id.trim() || !kbForm.root.trim()) {
-            throw new Error('库 id 与绝对路径都要填')
-          }
-          await post('/handian/api/kbs', {
-            action: 'add',
-            id: kbForm.id.trim(),
-            root: kbForm.root.trim(),
-            name: kbForm.name.trim() || kbForm.id.trim(),
-            scope: kbForm.scope,
-          })
-          setKbForm({ id: '', root: '', name: '', scope: 'project' })
-          await loadKbs()
-          pushToast('已注册（只登记，没复制任何文件）')
-        }), [guard, kbForm, loadKbs])
-
-        const removeKb = useCallback((id: string) => guard(async () => {
-          await post('/handian/api/kbs', { action: 'remove', id })
-          await loadKbs()
-          pushToast('已注销 ' + id + '（文件一个都没删）')
-        }), [guard, loadKbs])
-
-        const useKb = useCallback((id: string) => guard(async () => {
-          await post('/handian/api/kbs', { action: 'use', id })
-          await loadKbs()
-          pushToast('默认库改为 ' + id)
-        }), [guard, loadKbs])
-
-        const searchKbs = useCallback(() => guard(async () => {
-          const d = await api('/handian/api/kbs', { q: kbQuery })
-          setKbHits(d.results || [])
-        }), [guard, kbQuery])
-
         /**
          * 进入编辑态。
          *
@@ -532,16 +451,6 @@
           pushToast('已提交为候选，去「审查」里批准')
           await loadReview('pending')
         }), [guard, newTitle, newBody, newKind, newSource, loadReview])
-
-        /** 记一条反馈（**只追加**：改主意就再记一条，不覆盖历史）。 */
-        const sendFeedback = useCallback((helpful: boolean) => guard(async () => {
-          if (!doc?.slug) throw new Error('没有打开的知识')
-          await post('/handian/api/feedback', {
-            slug: doc.slug, helpful, note: helpful ? '' : '标为没用',
-          })
-          setFbSentiment(helpful)
-          pushToast(helpful ? '已记为有用' : '已记为没用（可再记一条改回来）')
-        }), [guard, doc])
 
         /**
          * 术语回流「入库」：把候选追加进 `terms_manual.csv`。
@@ -628,127 +537,11 @@
           else pushToast(dryRun ? '预演完成（未写盘）' : ('已写入 ' + String(d.output || '')))
         }), [guard, autoFile])
 
-        /**
-         * 审查对比：old（基准：待处理原文 / 已上传上一版）→ new（待审查：待审查文件）。
-         * 一次调用同时得到：英文变更（升级）、译法建议（advice）、译文差异（texts）。
-         */
-        const runModDiff = useCallback(() => guard(async () => {
-          if (!modDiffNew.trim()) throw new Error('先选待审查的文件')
-          const oldPath = modDiffOld.trim()
-          const newPath = modDiffNew.trim()
-          const d: any = oldPath
-            ? await api('/handian/api/moddiff', { old: oldPath, new: newPath })
-            : { ok: false, error: '请选择基准（待处理 或 已上传）' }
-          if (!d.ok) throw new Error(String(d.error || '对比失败'))
-          setModDiffRes(d)
-          setModDiffPick({})
-          setModDiffDraft({})
-          setModDiffLook(null)
-        }), [guard, modDiffOld, modDiffNew])
-
         /** 行内三源对照（查原版 / 术语 / 旧译）。 */
         const lookForDiff = useCallback((id: string, text: string, exclude?: string) => guard(async () => {
           if (!text.trim()) { pushToast('这条没有新英文可查', 'error'); return }
           const res = await api('/handian/api/look', exclude ? { text, exclude } : { text })
           setModDiffLook({ id, res })
-        }), [guard])
-
-        /** 复制待校对清单（纯文本：key + 新英文 + 旧译文 + 标记）。 */
-        const copyChecklist = useCallback((changed: any[], added: any[], removed: any[], draft: Record<string, { newZh?: string }>, pick: Record<string, string>) => {
-          try {
-            const lines: string[] = ['# 升级复核待校对清单', '']
-            lines.push('## 英文变了（旧译可能不再适用）')
-            changed.forEach((c: any) => {
-              const mark = (pick[c.key] || 'todo') === 'keep' ? '[保留旧译]' : '[待重译]'
-              lines.push(`- ${mark} ${c.key} (${c.domain || ''})`)
-              lines.push(`  旧英文: ${c.oldEn || ''}`)
-              lines.push(`  新英文: ${c.newEn || ''}`)
-              lines.push(`  旧译文: ${c.oldZh || ''}`)
-              if (draft[c.key]?.newZh) lines.push(`  新译文(已填): ${draft[c.key].newZh}`)
-            })
-            if (added.length) {
-              lines.push('', '## 新增 key（待翻译）')
-              added.forEach((a: any) => {
-                lines.push(`- ${a.key} (${a.domain || ''})  ${a.en || ''}  [当前: ${a.zh || '空'}]`)
-                if (draft[a.key]?.newZh) lines.push(`  新译文(已填): ${draft[a.key].newZh}`)
-              })
-            }
-            if (removed.length) {
-              lines.push('', '## 删除 key（旧版本里有、新版本没有）')
-              removed.forEach((r: any) => lines.push(`- ${r.key} (${r.domain || ''})  ${r.en || ''}  [旧译: ${r.zh || ''}]`))
-            }
-            const text = lines.join('\n') + '\n'
-            void navigator.clipboard?.writeText?.(text)
-            pushToast('已复制待校对清单（' + changed.length + ' 条英文变了 / ' + added.length + ' 条新增）')
-          } catch (e) {
-            pushToast('复制失败：' + String((e as Error)?.message ?? e), 'error')
-          }
-        }, [])
-
-        /** 下载校对结果 JSON（只含改过的译文）。 */
-        const downloadModDiffResult = useCallback((dirty: Array<[string, { newZh?: string }]>) => {
-          try {
-            const edits: Record<string, string> = {}
-            for (const [k, v] of dirty) edits[k] = String(v.newZh || '')
-            const blob = new Blob([JSON.stringify({ old: modDiffOld.trim(), new: modDiffNew.trim(), edits }, null, 2)], { type: 'application/json' })
-            const url = URL.createObjectURL(blob)
-            const a = document.createElement('a')
-            a.href = url
-            a.download = '升级校对-' + String(modDiffNew.split('/').pop() || 'result.json').replace(/\.json$/i, '') + '.json'
-            a.click()
-            setTimeout(() => URL.revokeObjectURL(url), 2000)
-            pushToast('已生成校对结果（' + dirty.length + ' 条改动）')
-          } catch (e) {
-            pushToast('下载失败：' + String((e as Error)?.message ?? e), 'error')
-          }
-        }, [modDiffOld, modDiffNew])
-
-        /** 写出审查结果：新版本副本 + 改过的译文 → 待审查/新译 或 待上传（待审查里的原件被消费掉）。 */
-        const saveModDiffResult = useCallback((dirty: Array<[string, { newZh?: string }]>, target: '待审查/新译' | '待上传' = '待审查/新译') => guard(async () => {
-          const edits: Record<string, string> = {}
-          for (const [k, v] of dirty) edits[k] = String(v.newZh || '')
-          const d = await post('/handian/api/moddiff', {
-            old: modDiffOld.trim(), new: modDiffNew.trim(), edits, target,
-            // 待上传时：若 new 来自待审查，成功后删掉待审查里的原件（避免重复）
-            consume: target === '待上传' && /^待审查\//.test(modDiffNew.trim()),
-          })
-          if (!d.ok) throw new Error(String(d.error || '写出失败') + (d.gate?.detail ? '：' + d.gate.detail : ''))
-          if (d.promoted) pushToast('已通过 check.py，进入 待上传：' + String(d.output || ''))
-          else if (d.already) pushToast('待上传已有相同文件（已去重）')
-          else pushToast('已写出：' + String(d.output || '') + '（' + String(d.applied || 0) + ' 条改动）')
-          void loadStageFiles()
-        }), [guard, modDiffOld, modDiffNew])
-
-        /** 自动发现「待审查文件 + 参照基准」+ 各阶段现有文件（供下拉与自动填入）。 */
-        const loadProofPairs = useCallback(() => guard(async () => {
-          const d = await api('/handian/api/moddiff/pairs')
-          const pairs: Array<{ name: string; old: string; new: string; baseline: string }> = d.pairs || []
-          setProofPairs(pairs)
-          const lanes = ['待处理/新译', '待处理/回流', '待审查/新译', '待审查/回流', '待上传', '已上传']
-          const results = await Promise.all(lanes.map((lane) => api('/handian/api/stage/list', { stage: lane })))
-          const files = lanes.map((lane, i) => ({
-            lane,
-            names: (results[i]?.files || []).map((f: any) => f.name),
-          }))
-          setProofFiles(files)
-          // 自动填入：以「待审查」里的待审查文件为 new，参照基准（待处理/已上传）为 old
-          const first = pairs[0]
-          const fallbackNew = files.find((x) => x.lane === '待审查/新译')?.names[0]
-            ? '待审查/新译/' + files.find((x) => x.lane === '待审查/新译')!.names[0]
-            : ''
-          setModDiffNew((cur) => cur || (first ? first.new : fallbackNew))
-          setModDiffOld((cur) => cur || (first ? first.old : ''))
-          // 自动跑第一组（只要还显示着旧的对比结果就重跑，切页回来也能看到最新）
-          if (first && first.old && first.new) {
-            void guard(async () => {
-              const d = await api('/handian/api/moddiff', { old: first.old, new: first.new })
-              if (d?.ok) {
-                setModDiffRes(d)
-                setModDiffPick({})
-                setModDiffDraft({})
-              }
-            })()
-          }
         }), [guard])
 
         /** 待审查文件清单（带 check.py 摘要）。 */
@@ -787,28 +580,7 @@
           pushToast(d.already ? '待上传已有相同文件（已去重）' : '审查通过 → ' + String(d.to || '待上传'))
           setAuditEdits({}); setAuditFile(null); setAuditInfo(null)
           await loadAuditList()
-          void loadStageFiles()
         }), [guard, auditFile, auditEdits, loadAuditList])
-
-        /** 待审查文件列表（新译 + 回流）。 */
-        const loadStageFiles = useCallback(() => guard(async () => {
-          const a = await api('/handian/api/stage/list', { stage: '待审查/新译' })
-          const b = await api('/handian/api/stage/list', { stage: '待审查/回流' })
-          setStageFiles([
-            ...(a.files || []).map((f: any) => ({ lane: '新译', ...f })),
-            ...(b.files || []).map((f: any) => ({ lane: '回流', ...f })),
-          ])
-        }), [guard])
-
-        /** 校对通过 → 待上传（check.py 门禁后移动）。 */
-        const promoteStageFile = useCallback((lane: string, name: string) => guard(async () => {
-          const file = (lane === '回流' ? '待审查/回流/' : '待审查/新译/') + name
-          const d = await post('/handian/api/stage/promote', { file })
-          if (!d.ok) throw new Error(String(d.error || '转待上传失败') + (d.gate?.detail ? '：' + d.gate.detail : ''))
-          pushToast(d.already ? '待上传已有相同文件（已去重）' : ('已通过 check.py → 待上传：' + String(d.to || '')))
-          void loadStageFiles()
-        }), [guard, loadStageFiles])
-
         /** 清空增量指纹：下次体检把所有问题当新的报一遍。 */
         const resetIncr = useCallback(() => guard(async () => {
           const d = await post('/handian/api/incremental', { reset: true })
@@ -855,8 +627,8 @@
           pushToast('已恢复「' + name + '」（恢复前已自动再备份一份）')
           // 数据全变了，重取当前页
           setDoc(null); setHits([]); setStatsData(null)
-          void loadSettings(); void loadStorage(); void loadKbs()
-        }), [guard, loadSettings, loadStorage, loadKbs])
+          void loadSettings(); void loadStorage()
+        }), [guard, loadSettings, loadStorage])
 
 
         // ── 切页时按需加载 ─────────────────────────────────────────

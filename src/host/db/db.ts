@@ -65,6 +65,16 @@ function migrate(db: Db): void {
   // v5：任务系统已删除（无生产者），清掉遗留表。
   try { db.exec('DROP TABLE IF EXISTS tasks') } catch { /* 同上 */ }
   try { db.exec("DELETE FROM settings WHERE key LIKE 'distill%'") } catch { /* 同上 */ }
+  // v6（2026-12-31）：多知识库与反馈功能已移除，清掉遗留表。
+  try { db.exec('DROP TABLE IF EXISTS kbs') } catch { /* 同上 */ }
+  try { db.exec('DROP TABLE IF EXISTS feedback') } catch { /* 同上 */ }
+  // 已移除功能留下的设置项（自动批准 / 旧界面计数等）；当前 SCHEMA 不再有它们。
+  try {
+    db.exec(`DELETE FROM settings WHERE key IN (
+      'autoApprove', 'autoApproveMaxDiffLines', 'autoApproveKinds',
+      'injectMaxTitles', 'bulkApproveLimit', 'reviewerName', 'scanDetailLimit'
+    )`)
+  } catch { /* 同上 */ }
 
   const row = db.prepare(`SELECT value FROM meta WHERE key = 'schema_version'`).get() as
     | { value?: string }

@@ -63,23 +63,6 @@
               (doc.sources && doc.sources.length)
                 ? h('div', { style: S.meta }, '来源：' + doc.sources.map((s) => s.ref).join('　'))
                 : null,
-              // 反馈：只追加，用来事后发现「哪些知识写了没人用」
-              h('div', { style: S.bar },
-                h('span', { style: S.meta }, '这篇有用吗？'),
-                h('button', {
-                  className: 'hd-btn',
-                  style: fbSentiment === true ? S.btnOn : S.btn, type: 'button',
-                  onClick: () => void sendFeedback(true),
-                }, '有用'),
-                h('button', {
-                  className: 'hd-btn',
-                  style: fbSentiment === false ? S.btnOn : S.btn, type: 'button',
-                  onClick: () => void sendFeedback(false),
-                }, '没用'),
-                fbSentiment !== null
-                  ? h('span', { style: S.meta }, '当前态度：' + (fbSentiment ? '有用' : '没用'))
-                  : null,
-              ),
             )
           } else {
             /**
@@ -261,10 +244,10 @@
                       h('label', { style: { ...S.check, marginLeft: '8px' } },
                         h('input', {
                           type: 'checkbox', checked: kbDraftOnly,
-                          'aria-label': '只看未批准（草稿）',
+                          'aria-label': '只看未批准',
                           onChange: (e: any) => setKbDraftOnly(e.target.checked),
                         }),
-                        h('span', { style: S.meta }, '只看草稿'),
+                        h('span', { style: S.meta }, '只看未批准'),
                       ),
                     ),
                     h('div', { className: 'hd-scroll', style: S.docGrid },

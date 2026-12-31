@@ -16,10 +16,10 @@ Project Zomboid B42 模组汉化的**知识库 + 确定性门禁 + 审核流**�
 | 项 | 当前 |
 |---|---|
 | 版本 | **2.6.3** |
-| 测试 | **636 通过 / 0 跳过 / 0 失败**（本机全量数据；无知识库/ASAR 数据环境 630 通过 / 6 跳过 / 0 失败） |
+| 测试 | **616 通过 / 0 跳过 / 0 失败**（本机全量数据；无知识库/ASAR 数据环境 610 通过 / 6 跳过 / 0 失败） |
 | 自检 / 静态检查 / 对照 | 39 / 39 · 0 error · 18 / 18 |
 | CI | Node **22 & 24** 双矩阵，`build → lint → typecheck → selfcheck → tests → parity (fixture)` |
-| 规模 | 25 个 agent 工具 · 48 条 HTTP 路由 · 8 个面板标签页 |
+| 规模 | 23 个 agent 工具 · 42 条 HTTP 路由 · 8 个面板标签页 |
 | 运行时依赖 | **零第三方依赖**（Node 内置 `stripTypeScriptTypes` + `node:sqlite`） |
 
 ## 按需唤醒：`/hd <路径…>`
@@ -74,7 +74,7 @@ agent 按列表**一次处理一个文件**：每个都走 `hd_prep` → 翻译/
 | 自动汉化：TM 复用 → 机械修正 → 门禁 → 护照（不调模型） | `hd_auto` / `/hd 快速` |
 | 全库体检 / 增量 / 术语回流 | `hd_scan` `hd_incremental` `hd_learn` |
 | 审核队列 / 冲突合并 / 版本对比 | `hd_review` `hd_conflict` `hd_versions` |
-| 导入导出 / 备份 / 多知识库 / 设置 | `hd_export` `hd_import` `hd_backup` `hd_kb` `hd_settings` |
+| 导入导出 / 备份 / 设置 | `hd_export` `hd_import` `hd_backup` `hd_settings` |
 | 界面域分析 / 规则对照 / 版本纯事实对比 | `hd_modscan` `hd_rules` `hd_moddiff` |
 | 模组档案事实生成 / 覆盖检查 | `hd_modprofile` |
 
@@ -101,7 +101,7 @@ agent 按列表**一次处理一个文件**：每个都走 `hd_prep` → 翻译/
 - 流程：`hd_prep` 取上下文 → 分诊 → 处理 → 门禁（`check.py` + 不变量）→ 写 `待审查` → 收尾维护 → 报告；
 - 判据优先级：**原版实证 > 规范示例 > 推理**；
 - 边界：不写 `已上传`、不绕过 `check.py`、术语源头与知识改动走候选；
-- 收尾维护清单：`hd_moddiff` / `hd_learn` / `hd_propose` / `hd_scan` / `hd_feedback`；
+- 收尾维护清单：`hd_moddiff` / `hd_learn` / `hd_propose` / `hd_scan`；
 - 停止条件：清单清空 / 连续无进展 / 预算到顶 / 用户打断。
 
 协议是静态文本（不含篇数、路径等易变内容），按会话钉住，不击穿提示缓存。
@@ -110,8 +110,8 @@ agent 按列表**一次处理一个文件**：每个都走 `hd_prep` → 翻译/
 
 ```
 src/host/            宿主侧：知识库、体检、审核、上下文包、档案、自动流水线
-  tools/             25 个 agent 工具，按领域拆（ui / kb / mod / ops）
-  routes/            48 条 HTTP 路由，按领域拆（panel / review / kb / mod）
+  tools/             23 个 agent 工具，按领域拆（ui / kb / mod / ops）
+  routes/            42 条 HTTP 路由，按领域拆（panel / review / kb / mod）
 src/client/          内嵌面板（单入口 bundle）
   client.ts          入口：window.__ModuleLoader__.load
   parts/             构建期内联的片段
@@ -169,7 +169,7 @@ dsh plugin --profile desktop add file:<本包目录或 .tgz>
 ```powershell
 node scripts/build.mjs               # 构建 src/ → lib/
 node scripts/lint.mjs                # 零依赖静态检查
-node --test "tests/**/*.test.mjs"    # 636 项（本机全量数据全部通过；无数据环境 6 项自动跳过）
+node --test "tests/**/*.test.mjs"    # 616 项（本机全量数据全部通过；无数据环境 6 项自动跳过）
 node scripts/selfcheck.mjs           # 39 项插件清单审计
 npm run parity:fixture              # CI 固定小数据集 18 项对照（漂移必 exit 1）
 node tests/parity.mjs                # 本机真实语料的 18 项对照基线

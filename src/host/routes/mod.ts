@@ -118,7 +118,7 @@ export function routes_mod(rt: () => Runtime, q: (req: { query?: Record<string, 
         if (!file) return { ok: false, error: '需要 file' }
         try {
           const out = modProfileDraft(r.db, r.paths, file, {
-            dryRun: body?.dryRun === true, force: body?.force === true, actor: 'web',
+            dryRun: body?.dryRun !== false, force: body?.force === true, actor: 'web',
           })
           return { ok: true, ...out }
         } catch (e) {

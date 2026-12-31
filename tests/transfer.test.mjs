@@ -194,18 +194,6 @@ test('批量审批：默认上限 50（不再暴露为设置项）', () => {
   } finally { c.cleanup() }
 })
 
-test('自动批准：不再暴露为设置项，默认永远关', () => {
-  const c = fresh()
-  try {
-    mkDoc(c, 't1', '标题', '原正文')
-    const p = reviewMod.createProposal(c.db, 'update', { body: '新正文' }, { targetSlug: 't1' })
-    const [ok1, why1] = reviewMod.autoApproveEligible(c.db, p.id)
-    assert.equal(ok1, false)
-    assert.ok(why1.includes('未开启'))
-    assert.throws(() => S.write(c.db, { autoApprove: true }), /未知设置项/)
-  } finally { c.cleanup() }
-})
-
 // ── 导入导出 ───────────────────────────────────────────────────────
 
 test('导出：整库 Markdown 往返篇数一致', () => {

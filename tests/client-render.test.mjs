@@ -181,17 +181,6 @@ test('渲染：版本与变更页有「记录基线」与「重置」，且说�
   assert.ok(textOf(tree).includes('内容哈希'), '应说明判据是内容哈希')
 })
 
-test('渲染：设置页含「多知识库」区块与注册表单', () => {
-  const p = mount()
-  let tree = p.render()
-  click(tree, '设置')
-  tree = p.render()
-  const t = textOf(tree)
-  assert.ok(t.includes('多知识库'), '应有「多知识库」区块')
-  assert.ok(t.includes('只登记不复制') || t.includes('不复制'), '应说明只登记不复制')
-  assert.ok(findButton(tree, '注册'), '应有「注册」按钮')
-})
-
 test('渲染：知识详情有「编辑」按钮，编辑态有「提交为候选」', () => {
   const p = mount()
   let tree = p.render()
@@ -210,18 +199,6 @@ test('渲染：知识详情有「编辑」按钮，编辑态有「提交为候�
   assert.ok(findButton(tree, '提交为候选'), '**编辑态必须走「提交为候选」**')
   assert.ok(!findButton(tree, '保存'), '不该有直接保存的按钮（会绕过审核）')
   assert.ok(textOf(tree).includes('不改库') || textOf(tree).includes('审查'))
-})
-
-test('渲染：知识详情有反馈按钮（有用 / 没用）', () => {
-  const p = mount()
-  let tree = p.render()
-  const st = p.inst.states
-  for (let i = 0; i < st.length; i++) {
-    if (st[i] === null) { st[i] = { slug: 's1', title: '甲', kind: 'issue', status: 'approved', body: '原文', sources: [] }; break }
-  }
-  tree = p.render()
-  assert.ok(findButton(tree, '有用'), '应有「有用」按钮')
-  assert.ok(findButton(tree, '没用'), '应有「没用」按钮')
 })
 
 test('渲染：概览页有 KPI、体检摘要与刷新', async () => {

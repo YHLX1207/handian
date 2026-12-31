@@ -25,8 +25,8 @@ const SRC = clientSource()
 test('④ 分页：三个长列表都走 usePaged（不再静默 slice）', () => {
   for (const [name, pat] of [
     ['回流候选', /slice\(0,\s*pageLearn\.shown\)/],
-    ['跨库命中', /slice\(0,\s*pageKbHits\.shown\)/],
     ['备份列表', /slice\(0,\s*pageBackups\.shown\)/],
+    ['审查队列', /proposals\.slice\(0,\s*pageReview\.shown\)/],
   ]) {
     assert.match(SRC, pat, `${name} 应改用 pageX.shown`)
   }
@@ -38,12 +38,10 @@ test('④ 分页：旧的静默截断已清除（40 / 30 / 20 的硬编码不再
   assert.doesNotMatch(SRC, /backups\.slice\(0,\s*20\)/, '备份列表应已分页')
 })
 
-test('④ 分页：四处 pagerBar 都渲染（有「加载更多 / 全部展开」）', () => {
-  // 2026-10-31：从 3 处增至 4 处 —— **审核队列也要分页**。
-  // 服务端 `GET /api/review` 单次有上限，而页签计数是全量
-  // （实测 approved 176 条、接口只回 50），不分页等于静默丢弃 126 条。
+test('④ 分页：三处 pagerBar 都渲染（有「加载更多 / 全部展开」）', () => {
+  // 多知识库删除后，跨库命中的分页条不再需要；其余三处保持分页。
   const n = (SRC.match(/pagerBar\(S, page\w+\)/g) || []).length
-  assert.equal(n, 4, `应有四处 pagerBar（回流 / 跨库 / 备份 / 审核），实际 ${n}`)
+  assert.equal(n, 3, `应有三处 pagerBar（回流 / 备份 / 审核），实际 ${n}`)
 })
 
 test('④ 分页：usePaged 在 total 变化时**收回初始上限**', () => {
@@ -55,9 +53,8 @@ test('④ 分页：usePaged 在 total 变化时**收回初始上限**', () => {
 test('④ 分页：hook 在组件顶层无条件调用（不能放进分支里）', () => {
   const idx = SRC.indexOf('const pageLearn = usePaged(')
   assert.ok(idx > 0, '应有 pageLearn')
-  // 三个 hook 应挨在一起，且在 return/分支之外
+  // hook 应挨在一起，且在 return/分支之外
   const seg = SRC.slice(idx, idx + 400)
-  assert.match(seg, /const pageKbHits = usePaged\(/)
   assert.match(seg, /const pageBackups = usePaged\(/)
 })
 
@@ -86,12 +83,6 @@ test('③ **空分类 bug**：kbGroups 已加载但分类为空时，显示空�
   // 早先：shown 为空一律显示「加载中…」→ 选中空分类永远转不出来
   assert.match(SRC, /kbGroups\.length[\s\S]{0,300}这个分类还没有内容/,
     '空分类应显示空态')
-})
-
-test('③ **空知识库 bug**：kbLoaded 区分「加载中」与「真的没有」', () => {
-  assert.match(SRC, /const \[kbLoaded, setKbLoaded\] = useState\(false\)/)
-  assert.match(SRC, /setKbLoaded\(true\)/, 'loadKbs 成功后应置位')
-  assert.match(SRC, /kbLoaded[\s\S]{0,160}还没有注册别的库/, '空时应显示空态')
 })
 
 // ── ⑤ diff 符号对比度 ──────────────────────────────────────────────

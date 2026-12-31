@@ -91,7 +91,7 @@ const NO_STATE_WORDS = new Set([
 const MAINTAIN_WORDS = new Set(['维护', '保养', '整理', 'maintain'])
 
 /** 去掉首尾引号。 */
-export function unquote(raw: string): string {
+function unquote(raw: string): string {
   let s = String(raw ?? '').trim()
   if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) {
     s = s.slice(1, -1)
@@ -100,7 +100,7 @@ export function unquote(raw: string): string {
 }
 
 /** 把 `~` 展开成 home（`~/x` / `~\x` / `~`）。 */
-export function expandTilde(raw: string): string {
+function expandTilde(raw: string): string {
   const s = unquote(raw)
   if (s === '~') return os.homedir()
   if (s.startsWith('~/') || s.startsWith('~\\')) return path.join(os.homedir(), s.slice(2))
@@ -165,7 +165,7 @@ function looksLikePathToken(raw: string, baseDirs: string[]): boolean {
  * 这是批量汉化的入口：`/hd "a.json" "b.json" "c.json"` 得到 3 个任务；
  * 说明（如「重点看术语」）不会混进任务列表。
  */
-export function splitTargetsAndNote(
+function splitTargetsAndNote(
   rawArgs: string,
   baseDirs: string[],
 ): { targets: string[]; note: string } {
@@ -306,7 +306,7 @@ export function classifyTarget(target: string): WorkScope['kind'] {
  *   · `/hd 快速 …` → 不改变状态（零 token 快路不需要工具）
  *   · 其余任何 `/hd …`（含无参数）→ 开；带路径则记录范围
  */
-export function foldActivationState(events: readonly unknown[]): ActivationState {
+function foldActivationState(events: readonly unknown[]): ActivationState {
   let active = false
   let scope: WorkScope | undefined
   for (const raw of events) {

@@ -46,14 +46,50 @@ function collect(dir) {
   return out.sort()
 }
 
-/** 去掉注释与字符串字面量，减少误判（顺序敏感：先块注释再行注释再字符串）。 */
-function stripNoise(src) {
-  return src
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/(^|[^:])\/\/[^\n]*/g, '$1')
-    .replace(/'(?:[^'\\]|\\.)*'/g, "''")
-    .replace(/"(?:[^"\\]|\\.)*"/g, '""')
-    .replace(/`(?:[^`\\]|\\.)*`/g, '``')
+/**
+ * 去掉注释与字符串字面量，减少误判。
+ *
+ * ⚠️ 必须**按词法顺序**扫描：早先用正则「先块注释再行注释再字符串」，
+ * 字符串里的 `/**`（例如 `'.../**核心设定...**，'`）会被当成块注释开头，
+ * 吞掉后面到下一个 `*​/` 之间的整段代码 —— 导致「未使用的 import」误报
+ * 和「死导出」漏报。
+ *
+ * `keepStrings` 为 true 时保留字符串字面量（import 语句需要模块说明符）。
+ */
+function stripNoise(src, keepStrings = false) {
+  let out = ''
+  let i = 0
+  const n = src.length
+  while (i < n) {
+    const c = src[i]
+    const next = src[i + 1]
+    if (c === '/' && next === '*') {
+      const end = src.indexOf('*/', i + 2)
+      i = end === -1 ? n : end + 2
+      out += ' '
+      continue
+    }
+    if (c === '/' && next === '/') {
+      const end = src.indexOf('\n', i + 2)
+      i = end === -1 ? n : end
+      continue
+    }
+    if (c === "'" || c === '"' || c === '`') {
+      const start = i
+      const quote = c
+      i++
+      while (i < n) {
+        if (src[i] === '\\') { i += 2; continue }
+        if (src[i] === quote) { i++; break }
+        i++
+      }
+      out += keepStrings ? src.slice(start, i) : "''"
+      continue
+    }
+    out += c
+    i++
+  }
+  return out
 }
 
 function main() {
@@ -88,8 +124,12 @@ function main() {
     const lines = raw.split('\n').length
 
     // ① 未使用的 import
-    const bodyNoImports = src.replace(/^import[\s\S]*?from\s*'[^']*'\n?/gm, '')
-    for (const m of src.matchAll(/import\s*\{([^}]+)\}\s*from\s*'([^']+)'/g)) {
+    //    注意：不能用 stripNoise 后的 src —— 它会把 import 里的模块说明符
+    //    单引号替换成 ''，下面的正则一条都匹配不到（规则形同虚设）。
+    //    这里用 raw（只去注释）做 import 检查。
+    const rawNoComments = stripNoise(raw, true)
+    const bodyNoImports = rawNoComments.replace(/^import[\s\S]*?from\s*'[^']*'\n?/gm, '')
+    for (const m of rawNoComments.matchAll(/import\s*\{([^}]+)\}\s*from\s*'([^']+)'/g)) {
       const spec = m[2]
       for (const part of m[1].split(',')) {
         const name = part.trim().split(/\s+as\s+/).pop().trim()

@@ -24,7 +24,6 @@
  *    单条最多 2 轮，防止来回改。
  */
 
-import fs from 'node:fs'
 import type { InvariantReport } from './invariants.ts'
 import { checkInvariants } from './invariants.ts'
 

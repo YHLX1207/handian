@@ -54,9 +54,9 @@ test('诊断页：构建信息 / 运行时 / 存储 / SQLite / 客户端上报�
   assert.match(t, /schema 版本/); assert.match(t, /SQLite 大小/); assert.match(t, /客户端上报/)
 })
 
-test('知识页：排序（最近更新 / 标题）+ 只看草稿 + 搜索空态提示', () => {
+test('知识页：排序（最近更新 / 标题）+ 只看未批准 + 搜索空态提示', () => {
   const t = read('tab_kb.ts')
-  assert.match(t, /kbSort/); assert.match(t, /kbDraftOnly/); assert.match(t, /最近更新/); assert.match(t, /只看草稿/)
+  assert.match(t, /kbSort/); assert.match(t, /kbDraftOnly/); assert.match(t, /最近更新/); assert.match(t, /只看未批准/)
   assert.match(t, /localeCompare/)
   assert.match(t, /hd_ask 工具/)
   assert.match(t, /d\.snippet \|\| d\.summary/)

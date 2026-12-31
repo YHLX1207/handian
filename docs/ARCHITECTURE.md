@@ -8,8 +8,8 @@
 ```
 DSH 宿主进程
 ├── 宿主侧 src/host/          ← TypeScript，构建为 lib/host/*.js
-│   ├── 25 个 hd_* 工具      注册到 DSH tools（when 按会话激活）
-│   ├── 48 条 /handian/api/* 路由（内嵌面板用）
+│   ├── 23 个 hd_* 工具      注册到 DSH tools（when 按会话激活）
+│   ├── 42 条 /handian/api/* 路由（内嵌面板用）
 │   └── 斜杠命令 /hd          按会话注册（agent.ctx），不常驻
 └── 客户端 src/client/         ← 内嵌面板（单入口 bundle），通过 HTTP 取数
 ```
@@ -23,7 +23,7 @@ DSH 宿主进程
 | 层 | 模块 | 职责 |
 |---|---|---|
 | 基础设施 | `paths` `settings` `db/db` `db/schema` `store` `search` `scope` `yamlite` `changes` | 路径解析、设置校验、SQLite schema 与迁移、`.md`↔SQLite 双存、检索、作用域 |
-| 知识库 | `review` `docvers` `transfer` `kbs` `feedback` `invariants` | 审核队列与冲突合并、版本快照、导入导出、多库、反馈、不变量 |
+| 知识库 | `review` `docvers` `transfer` `invariants` | 审核队列与冲突合并、版本快照、导入导出、不变量 |
 | 体检与回流 | `scan` `incremental` `learn` `rules` `modscan` | R19 跨文件多译、coverage、内容哈希指纹、术语回流、规则对照、界面域分析 |
 | 上下文与档案 | `prep` `look` `modprofile` `moddiff` | 单文件上下文包、三源对照、模组档案事实生成/覆盖检查、版本纯事实对比 |
 | 流水线 | `automode` `patch` `stylist` | TM 复用 + 机械格式修正 + 不变量门禁 + `check.py` 复检（纯确定性） |

@@ -118,18 +118,6 @@ interface ChangesResult {
   stats?: { at: string; files: number; mode: string; gitAvailable: boolean; statePath: string }
 }
 
-/** `/api/kbs` 里的一个库。 */
-interface KbEntry {
-  id: string
-  name: string
-  root: string
-  scope: 'user' | 'project'
-  exists: boolean
-  docs: number
-  isDefault: boolean
-  isCurrent: boolean
-}
-
 interface SettingItem {
   key: string
   value: string

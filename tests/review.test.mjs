@@ -114,32 +114,6 @@ test('S1：基线变了 → 转 conflict，不覆盖', () => {
   } finally { c.cleanup() }
 })
 
-test('自动批准：默认关；开启后只放行 update + 小差异', () => {
-  const c = fresh()
-  try {
-    const doc = mkDoc(c, 't2', '标题', '行一\n行二\n行三')
-    const p = review.createProposal(c.db, 'update', { body: '行一\n行二改\n行三' }, { targetSlug: 't2' })
-    const off = review.autoApproveEligible(c.db, p.id, {
-      autoApprove: false, autoApproveMaxDiffLines: 10, autoApproveKinds: [],
-    })
-    assert.equal(off[0], false)
-    const on = review.autoApproveEligible(c.db, p.id, {
-      autoApprove: true, autoApproveMaxDiffLines: 10, autoApproveKinds: ['issue'],
-    })
-    assert.equal(on[0], true, on[1])
-    // create 永不自动批
-    const pc = review.createProposal(c.db, 'create', {
-      title: '新的', body: 'x', kind: 'issue', sources: [{ kind: 'file', ref: 'a' }],
-    })
-    const noCreate = review.autoApproveEligible(c.db, pc.id, {
-      autoApprove: true, autoApproveMaxDiffLines: 10, autoApproveKinds: ['issue'],
-    })
-    assert.equal(noCreate[0], false)
-    assert.match(noCreate[1], /update/)
-    void doc
-  } finally { c.cleanup() }
-})
-
 test('批量审批：超过上限的部分被拒绝并说明', () => {
   const c = fresh()
   try {

@@ -2,7 +2,7 @@
  * HTTP 路由 · review 领域（由 route.ts 的 buildRoutes 调度）。
  */
 import path from 'node:path'
-import { approve, autoApproveEligible, bulk, conflictView, counts, createProposal, getProposal, listProposals, logEntries, reject, resolveConflict, unreject } from '../review.ts'
+import { approve, bulk, conflictView, counts, createProposal, listProposals, logEntries, reject, resolveConflict, unreject } from '../review.ts'
 import { renderText as renderDiff } from '../diffview.ts'
 import { listVersions, restore, structuredVersions } from '../docvers.ts'
 import type { Runtime } from '../index.ts'
@@ -141,14 +141,6 @@ export function routes_review(rt: () => Runtime, q: (req: { query?: Record<strin
             const p = reject(r.db, id, note, 'web')
             return { ok: true, proposal: p, counts: counts(r.db) }
           }
-          if (act === 'auto') {
-            // 按当前设置判断是否够格（够格才批，不够格说明原因）
-            const id = ids[0]!
-            const [eligible, why] = autoApproveEligible(r.db, id)
-            if (!eligible) return { ok: false, error: why, counts: counts(r.db) }
-            const p = approve(r.db, r.paths, id, { note: '自动批准', actor: 'auto' })
-            return { ok: true, proposal: p, auto: true, counts: counts(r.db) }
-          }
           /**
            * 撤销拒绝：把 `rejected` / `conflict` 退回 `pending`。
            *
@@ -177,16 +169,6 @@ export function routes_review(rt: () => Runtime, q: (req: { query?: Record<strin
             counts: counts(r.db),
           }
         }
-      },
-    },
-
-    {
-      method: 'GET',
-      path: '/handian/api/review/one',
-      handler: (req) => {
-        const r = rt()
-        const p = getProposal(r.db, q(req, 'id'))
-        return p ? { ok: true, proposal: p } : { ok: false, error: '没有该候选' }
       },
     },
 

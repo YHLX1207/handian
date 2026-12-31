@@ -4,9 +4,6 @@
  * 只做三件事：选文件 → 预演（默认不写盘）→ 看护照。
  * 写盘必须先预演通过、且只写 `待审查`；`已上传` 由后端直接拒收。
  */
-        function loadTabAuto(): void {
-          // 进入本页不自动跑（跑一次要读文件 + check.py）；由用户点「预演」
-        }
         function renderTabAuto(): any {
           let content: any = null
           const p = autoResult?.passport || null

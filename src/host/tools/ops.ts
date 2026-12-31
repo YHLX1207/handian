@@ -1,7 +1,6 @@
 /**
  * 工具注册 · ops 领域（由 `tools.ts` 的 registerTools 调度）。
  */
-import { add as kbsAdd, list as kbsList, remove as kbsRemove, searchMulti as kbsSearch, setDefault as kbsSetDefault, stats as kbsStats } from '../kbs.ts'
 import { exportAllJson, exportAllMd, exportDocMd, exportToFile, importDocs } from '../transfer.ts'
 import { createBackup as backupCreate, listBackups as backupList, previewBackup as backupPreview, pruneBackups as backupPrune, restoreBackup as backupRestore } from '../storage.ts'
 import { describe as describeSettings, read as readSettings, reset as resetSettings, write as writeSettings } from '../settings.ts'
@@ -22,59 +21,6 @@ function fsWrite(p: string, text: string): void {
 
 export function registerOpsTools(ctx: ToolCtx): void {
   const { reg, runtime } = ctx
-  // ── 多知识库 ─────────────────────────────────────────────────────
-  reg({
-    name: 'hd_kb',
-    description:
-      '多知识库：列出/注册/注销/设默认，以及**跨库检索**（scope=user 的库可跨项目共享）。' +
-      '注册表在知识库根（hd-kbs.yml），**不复制知识** —— 每篇正文只有一份。',
-    parameters: {
-      type: 'object',
-      additionalProperties: false,
-      properties: {
-        action: {
-          type: 'string',
-          description: 'list（默认）/ add / remove / use / search',
-        },
-        id: { type: 'string', description: '库 id（add/remove/use 需要）' },
-        root: { type: 'string', description: '库的绝对路径（add 需要）' },
-        name: { type: 'string', description: '显示名（add 可选）' },
-        scope: { type: 'string', description: 'user（可跨项目）或 project（默认）' },
-        query: { type: 'string', description: 'search 时的关键词（多词按 AND）' },
-        limit: { type: 'number', description: 'search 返回几条，默认 30' },
-      },
-    },
-    output: OUTPUT,
-    async execute(args) {
-      const rt = runtime()
-      const act = str(args.action) || 'list'
-      try {
-        if (act === 'add') {
-          const added = kbsAdd(rt.paths, str(args.id), str(args.root), {
-            ...(args.name ? { name: str(args.name) } : {}),
-            ...(args.scope ? { scope: str(args.scope) as 'user' | 'project' } : {}),
-          })
-          return { ok: true, added, kbs: kbsList(rt.paths) }
-        }
-        if (act === 'remove') {
-          return { ok: true, ...kbsRemove(rt.paths, str(args.id)), kbs: kbsList(rt.paths) }
-        }
-        if (act === 'use') {
-          return { ok: true, ...kbsSetDefault(rt.paths, str(args.id)), kbs: kbsList(rt.paths) }
-        }
-        if (act === 'search') {
-          const query = str(args.query)
-          if (!query) return { ok: false, error: 'search 需要 query' }
-          const results = kbsSearch(rt.paths, rt.db, query, { limit: num(args.limit, 30) })
-          return { ok: true, query, crossKb: true, total: results.length, results }
-        }
-        return { ok: true, kbs: kbsList(rt.paths), stats: kbsStats(rt.paths, rt.db) }
-      } catch (e) {
-        return { ok: false, error: (e as Error).message, code: 'KBS_INVALID' }
-      }
-    },
-  })
-
   // ── 导出 ─────────────────────────────────────────────────────────
   reg({
     name: 'hd_export',
@@ -97,6 +43,7 @@ export function registerOpsTools(ctx: ToolCtx): void {
       const fmt = str(args.format) === 'json' ? 'json' : 'markdown'
       try {
         if (slug) {
+          if (fmt === 'json') return { ok: false, error: '单篇导出只支持 Markdown；整库才支持 JSON' }
           const text = exportDocMd(rt.db, slug)
           if (args.out) {
             const out = str(args.out)
@@ -175,7 +122,7 @@ export function registerOpsTools(ctx: ToolCtx): void {
   reg({
     name: 'hd_backup',
     description:
-      '备份与恢复派生态（索引/审核/版本/任务）。action: list（列出）/ preview（预览一个）' +
+      '备份与恢复派生态（索引/审核/版本/指纹）。action: list（列出）/ preview（预览一个）' +
       '/ create（现在做一份）/ restore（恢复）/ prune（清理旧备份）。**恢复前会自动给当前状态再备份一份**，' +
       '恢复错了用那份再恢复即可。恢复会替换数据库文件，之后连接需要重建。',
     parameters: {
@@ -252,7 +199,7 @@ export function registerOpsTools(ctx: ToolCtx): void {
   reg({
     name: 'hd_settings',
     description:
-      '查看或修改汉典的设置（自动批准阈值、批量上限、注入预算、导入限制、提炼开关…）。' +
+      '查看或修改汉典的设置（注入预算、体检与回流、导入导出与备份等）。' +
       '不传 values 就是查；传了就是改，会做类型与范围校验。',
     parameters: {
       type: 'object',

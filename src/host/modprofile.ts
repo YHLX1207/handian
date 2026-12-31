@@ -79,7 +79,7 @@ const TYPE_RULES: Array<{ label: string; re: RegExp }> = [
 ]
 
 /** 按译文词频推断题材，返回类型与可核对依据。 */
-export function classifyCore(entries: Entry[]): { label: string; detail: string } {
+function classifyCore(entries: Entry[]): { label: string; detail: string } {
   const text = entries.map((e) => e.en || '').join('\n')
   const scores = TYPE_RULES.map((rule) => {
     rule.re.lastIndex = 0

@@ -18,15 +18,6 @@ export const SCHEMA_STATEMENTS: string[] = [
   `PRAGMA journal_mode = WAL`,
   `PRAGMA foreign_keys = ON`,
 
-  // ── 知识库注册表（多库）──
-  `CREATE TABLE IF NOT EXISTS kbs (
-     id          TEXT PRIMARY KEY,
-     name        TEXT NOT NULL,
-     root        TEXT NOT NULL,
-     scope       TEXT NOT NULL DEFAULT 'project',
-     created_at  TEXT NOT NULL
-   )`,
-
   // ── 知识文档 ──
   `CREATE TABLE IF NOT EXISTS docs (
      id           TEXT PRIMARY KEY,
@@ -110,15 +101,6 @@ export const SCHEMA_STATEMENTS: string[] = [
   `CREATE TABLE IF NOT EXISTS settings (
      key   TEXT PRIMARY KEY,
      value TEXT NOT NULL
-   )`,
-
-  // ── 反馈（只追加）──
-  `CREATE TABLE IF NOT EXISTS feedback (
-     id      INTEGER PRIMARY KEY AUTOINCREMENT,
-     doc_id  TEXT NOT NULL,
-     helpful INTEGER NOT NULL,
-     note    TEXT NOT NULL DEFAULT '',
-     at      TEXT NOT NULL
    )`,
 
   // ── 增量更新的问题指纹 ──
