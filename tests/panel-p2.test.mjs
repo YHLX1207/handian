@@ -48,6 +48,27 @@ test('审查页（译文审查）：待审查文件列表 + 单文件审查 + �
   assert.match(panel, /post\('\/handian\/api\/audit'/)
 })
 
+test('审查页：待审查文件可排序（时间 / 名称 / 条目数 + 升降序），条目可排序且行距更紧凑', () => {
+  const t = read('tab_review.ts')
+  // 文件清单排序控件
+  assert.match(t, /sortBtn\('time', '按时间'\)/)
+  assert.match(t, /sortBtn\('name', '按名称'\)/)
+  assert.match(t, /sortBtn\('entries', '按条目'\)/)
+  assert.match(t, /localeCompare/)
+  assert.match(t, /sortDir|auditSortDir/)
+  // 条目排序控件
+  assert.match(t, /条目排序/)
+  assert.match(t, /sb\('key', '按 key'\)/)
+  assert.match(t, /sb\('en', '按英文'\)/)
+  assert.match(t, /sb\('issue', '问题优先'\)/)
+  // 更紧凑的行样式（不再用宽松的 S.card 原样）
+  assert.match(t, /padding: '8px 10px'/)
+  const panel = fs.readFileSync(path.join(partsDir, '08_panel.ts'), 'utf8')
+  assert.match(panel, /const \[auditSort, setAuditSort\] = useState\('time'\)/)
+  assert.match(panel, /const \[auditSortDir, setAuditSortDir\] = useState\('desc'\)/)
+  assert.match(panel, /const \[auditEntrySort, setAuditEntrySort\] = useState\('default'\)/)
+})
+
 test('诊断页：构建信息 / 运行时 / 存储 / SQLite / 客户端上报，调 diagnose + build + client-report', () => {
   const t = read('tab_diag.ts')
   for (const ep of ['/handian/api/diagnose', '/handian/api/build', '/handian/api/client-report']) assert.ok(t.includes(ep), '应取 ' + ep)

@@ -56,6 +56,10 @@
         const [toolsTab, setToolsTab] = useState('auto')
         /** 待审查文件清单（/api/audit/list） */
         const [auditList, setAuditList] = useState<any>(null)
+        /** 待审查文件排序：time（更新时间）/ name（名称）/ entries（条目数）。 */
+        const [auditSort, setAuditSort] = useState('time')
+        /** 排序方向：desc（降序，默认时间新→旧）/ asc（升序）。 */
+        const [auditSortDir, setAuditSortDir] = useState('desc')
         /** 当前审查的文件：{ file, info, entries, check } */
         const [auditFile, setAuditFile] = useState<string | null>(null)
         const [auditInfo, setAuditInfo] = useState<any>(null)
@@ -63,6 +67,10 @@
         const [auditEdits, setAuditEdits] = useState<Record<string, string>>({})
         /** 条目筛选 chip */
         const [auditFilter, setAuditFilter] = useState('all')
+        /** 审查条目排序：default（原顺序）/ key / en / issue（问题优先）。 */
+        const [auditEntrySort, setAuditEntrySort] = useState('default')
+        /** 审查条目排序方向：asc / desc。 */
+        const [auditEntryDir, setAuditEntryDir] = useState('asc')
         /** 审查条目的分页上限（原先是硬截断 400 条）。 */
         const [auditLimit, setAuditLimit] = useState(200)
         /** 诊断页 */

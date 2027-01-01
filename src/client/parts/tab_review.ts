@@ -42,6 +42,33 @@
             const files = auditList || []
             const bad = files.filter((f) => f.check && f.check.summary.error > 0).length
             const warn = files.filter((f) => f.check && f.check.summary.warn > 0).length
+            // 排序：时间（更新时间）/ 名称 / 条目数；方向可切换。
+            const dir = auditSortDir === 'asc' ? 1 : -1
+            const sortedFiles = [...files].sort((a: any, b: any) => {
+              if (auditSort === 'name') {
+                return dir * String(a.name || '').localeCompare(String(b.name || ''), 'zh')
+              }
+              if (auditSort === 'entries') {
+                return dir * (Number(a.entries || 0) - Number(b.entries || 0))
+              }
+              const ta = Date.parse(String(a.at || ''))
+              const tb = Date.parse(String(b.at || ''))
+              if (!Number.isNaN(ta) && !Number.isNaN(tb) && ta !== tb) return dir * (ta - tb)
+              return dir * String(a.at || '').localeCompare(String(b.at || ''))
+            })
+            const sortBtn = (id: string, label: string): any => h('button', {
+              key: 'sort-' + id, className: 'hd-btn', type: 'button',
+              style: auditSort === id ? S.btnOn : S.btn,
+              // 切换排序维度时给一个直觉默认方向：时间→新在前，名称→A→Z，条目→多在前
+              onClick: () => { setAuditSort(id); setAuditSortDir(id === 'name' ? 'asc' : 'desc') },
+            }, label)
+            const dirTitle = auditSortDir === 'asc' ? '当前升序，点击改为降序' : '当前降序，点击改为升序'
+            /** 待审查文件行：比通用卡片更紧凑（用户反馈列表太稀）。 */
+            const fileCard = {
+              ...S.card,
+              padding: '8px 10px', marginBottom: '4px',
+              gap: '4px',
+            }
             return h('div', { key: 'rvwrap', style: { display: 'flex', flexDirection: 'column', gap: '6px' } },
               subBar,
               h('div', { style: S.card },
@@ -53,11 +80,22 @@
                       ? `共 ${files.length} 个文件　${bad} 个有 error　${warn} 个有 warn`
                       : '正在读取待审查文件…'),
                 ),
+                h('div', { style: S.bar },
+                  h('span', { style: S.meta }, '排序'),
+                  sortBtn('time', '按时间'),
+                  sortBtn('name', '按名称'),
+                  sortBtn('entries', '按条目'),
+                  h('button', {
+                    className: 'hd-btn', type: 'button', title: dirTitle,
+                    style: S.btn,
+                    onClick: () => setAuditSortDir(auditSortDir === 'asc' ? 'desc' : 'asc'),
+                  }, auditSortDir === 'asc' ? '↑ 升序' : '↓ 降序'),
+                ),
                 h('div', { style: S.meta }, '审查通过后自动进入 待上传（check.py 0 error 才放行）。'),
                 auditList
                   ? (files.length
                     ? h('div', { className: 'hd-scroll', style: { ...S.list, maxHeight: '420px' } },
-                        files.map((f: any) => h('div', { key: f.file, className: 'hd-row hd-clickable', style: S.card, role: 'button', tabIndex: 0,
+                        sortedFiles.map((f: any) => h('div', { key: f.file, className: 'hd-row hd-clickable', style: fileCard, role: 'button', tabIndex: 0,
                           onClick: () => void openAuditFile(f.file),
                           onKeyDown: (e: any) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); void openAuditFile(f.file) } } },
                           h('div', { style: S.bar },
@@ -102,14 +140,29 @@
             if (flag === 'diffBase') return e.flags.includes('diffBase')
             return true
           }
-          const shown = entries.filter(matchFlag)
+          let shown = entries.filter(matchFlag)
+          // 审查条目排序：原顺序 / key / 英文 / 问题优先；方向可切换。
+          if (auditEntrySort !== 'default') {
+            const rank = (e: any): number =>
+              (e.flags?.includes('error') ? 0 : e.flags?.includes('warn') ? 1 : e.flags?.includes('empty') ? 2 : 3)
+            const d = auditEntryDir === 'asc' ? 1 : -1
+            shown = [...shown].sort((a: any, b: any) => {
+              if (auditEntrySort === 'issue') return d * (rank(a) - rank(b))
+              if (auditEntrySort === 'en') return d * String(a.en || '').localeCompare(String(b.en || ''), 'zh')
+              return d * String(a.key || '').localeCompare(String(b.key || ''), 'zh')
+            })
+          }
           const dirtyCount = Object.keys(edits).length
           const fcount = (fn: (e: any) => boolean): number => entries.filter(fn).length
 
+          const entryCard = {
+            ...S.card,
+            padding: '8px 10px', marginBottom: '0', gap: '4px',
+          }
           const rowView = (e: any, i: number): any => {
             const id = e.key
             const cur = edits[id] !== undefined ? edits[id] : e.zh
-            return h('div', { key: 'e' + i, style: S.card },
+            return h('div', { key: 'e' + i, style: entryCard },
               h('div', { style: S.bar },
                 h('span', { style: S.pill }, e.domain || '?'),
                 h('code', { style: S.mdCode }, id),
@@ -196,6 +249,28 @@
                 chip('diffUploaded', '与已上传不同', fcount((e: any) => e.flags.includes('diffUploaded')), flag === 'diffUploaded'),
                 chip('diffBase', '仅对比差异项', fcount((e: any) => e.flags.includes('diffBase')), flag === 'diffBase'),
               ),
+              h('div', { style: S.bar },
+                h('span', { style: S.meta }, '条目排序'),
+                (() => {
+                  const sb = (id: string, label: string): any => h('button', {
+                    key: 'es-' + id, className: 'hd-btn', type: 'button',
+                    style: auditEntrySort === id ? S.btnOn : S.btn,
+                    onClick: () => { setAuditEntrySort(id); setAuditEntryDir('asc') },
+                  }, label)
+                  return [
+                    sb('default', '原顺序'),
+                    sb('key', '按 key'),
+                    sb('en', '按英文'),
+                    sb('issue', '问题优先'),
+                  ]
+                })(),
+                h('button', {
+                  className: 'hd-btn', type: 'button',
+                  style: S.btn,
+                  title: auditEntryDir === 'asc' ? '当前升序，点击改为降序' : '当前降序，点击改为升序',
+                  onClick: () => setAuditEntryDir(auditEntryDir === 'asc' ? 'desc' : 'asc'),
+                }, auditEntryDir === 'asc' ? '↑ 升序' : '↓ 降序'),
+              ),
               check && check.results && check.results.length
                 ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: '2px' } },
                     ...check.results.map((r: any) => h('div', { key: r.id, style: S.meta },
@@ -222,7 +297,7 @@
               ),
             ),
             shown.length
-              ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: '4px' } },
+              ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: '3px' } },
                   ...shown.slice(0, auditShown).map(rowView),
                   auditPager)
               : h('div', { style: S.empty }, '当前筛选下没有条目。'),
