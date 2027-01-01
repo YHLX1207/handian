@@ -62,11 +62,21 @@ test('审查页：待审查文件可排序（时间 / 名称 / 条目数 + 升�
   assert.match(t, /sb\('en', '按英文'\)/)
   assert.match(t, /sb\('issue', '问题优先'\)/)
   // 更紧凑的行样式（不再用宽松的 S.card 原样）
-  assert.match(t, /padding: '8px 10px'/)
+  assert.match(t, /padding: '6px 9px'/)
+  // 条目搜索（key / 英文 / 译文）+ check 规则命中压缩成药丸行
+  assert.match(t, /auditQuery/)
+  assert.match(t, /筛条目/)
+  assert.match(t, /check 规则命中/)
+  // 待审查文件清单搜索（按名称 / 通道筛）
+  assert.match(t, /筛文件/)
+  assert.match(t, /auditFileQuery/)
+  assert.match(t, /没有匹配的文件/)
   const panel = fs.readFileSync(path.join(partsDir, '08_panel.ts'), 'utf8')
   assert.match(panel, /const \[auditSort, setAuditSort\] = useState\('time'\)/)
   assert.match(panel, /const \[auditSortDir, setAuditSortDir\] = useState\('desc'\)/)
   assert.match(panel, /const \[auditEntrySort, setAuditEntrySort\] = useState\('default'\)/)
+  assert.match(panel, /const \[auditQuery, setAuditQuery\] = useState\(''\)/)
+  assert.match(panel, /const \[auditFileQuery, setAuditFileQuery\] = useState\(''\)/)
 })
 
 test('诊断页：构建信息 / 运行时 / 存储 / SQLite / 客户端上报，调 diagnose + build + client-report', () => {

@@ -60,11 +60,15 @@
         const [auditSort, setAuditSort] = useState('time')
         /** 排序方向：desc（降序，默认时间新→旧）/ asc（升序）。 */
         const [auditSortDir, setAuditSortDir] = useState('desc')
+        /** 待审查文件搜索词（按文件名 / 通道筛）。 */
+        const [auditFileQuery, setAuditFileQuery] = useState('')
         /** 当前审查的文件：{ file, info, entries, check } */
         const [auditFile, setAuditFile] = useState<string | null>(null)
         const [auditInfo, setAuditInfo] = useState<any>(null)
         /** 本次审查的修改：key → 新译文 */
         const [auditEdits, setAuditEdits] = useState<Record<string, string>>({})
+        /** 审查条目搜索词（在 key / 英文 / 译文 里筛）。 */
+        const [auditQuery, setAuditQuery] = useState('')
         /** 条目筛选 chip */
         const [auditFilter, setAuditFilter] = useState('all')
         /** 审查条目排序：default（原顺序）/ key / en / issue（问题优先）。 */
@@ -564,7 +568,7 @@
           if (!d.ok) throw new Error(String(d.error || '读取失败'))
           setAuditFile(file)
           setAuditInfo(d)
-          if (!keepEdits) { setAuditEdits({}); setAuditFilter('all') }
+          if (!keepEdits) { setAuditEdits({}); setAuditFilter('all'); setAuditQuery('') }
         }), [guard])
 
         /** 保存修改（写回待审查文件）并复检。 */

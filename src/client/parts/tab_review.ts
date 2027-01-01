@@ -42,9 +42,15 @@
             const files = auditList || []
             const bad = files.filter((f) => f.check && f.check.summary.error > 0).length
             const warn = files.filter((f) => f.check && f.check.summary.warn > 0).length
+            const fq = String(auditFileQuery || '').trim().toLowerCase()
+            const filteredFiles = fq
+              ? files.filter((f: any) =>
+                  String(f.name || '').toLowerCase().includes(fq) ||
+                  String(f.lane || '').toLowerCase().includes(fq))
+              : files
             // 排序：时间（更新时间）/ 名称 / 条目数；方向可切换。
             const dir = auditSortDir === 'asc' ? 1 : -1
-            const sortedFiles = [...files].sort((a: any, b: any) => {
+            const sortedFiles = [...filteredFiles].sort((a: any, b: any) => {
               if (auditSort === 'name') {
                 return dir * String(a.name || '').localeCompare(String(b.name || ''), 'zh')
               }
@@ -63,11 +69,11 @@
               onClick: () => { setAuditSort(id); setAuditSortDir(id === 'name' ? 'asc' : 'desc') },
             }, label)
             const dirTitle = auditSortDir === 'asc' ? '当前升序，点击改为降序' : '当前降序，点击改为升序'
-            /** 待审查文件行：比通用卡片更紧凑（用户反馈列表太稀）。 */
+            /** 待审查文件行：紧凑行内布局（标题/统计/规则命中挤一行，不够再折行）。 */
             const fileCard = {
               ...S.card,
-              padding: '8px 10px', marginBottom: '4px',
-              gap: '4px',
+              padding: '6px 9px', marginBottom: '2px',
+              borderRadius: '6px', gap: '2px',
             }
             return h('div', { key: 'rvwrap', style: { display: 'flex', flexDirection: 'column', gap: '6px' } },
               subBar,
@@ -75,9 +81,21 @@
                 h('div', { style: S.bar },
                   h('strong', null, '待审查文件'),
                   h('button', { className: 'hd-btn', style: S.btn, type: 'button', onClick: () => void loadAuditList() }, '刷新'),
+                  h('input', {
+                    className: 'hd-field',
+                    style: { ...S.input, flex: '1 1 200px', minWidth: '140px', height: '28px', padding: '0 9px' },
+                    placeholder: '筛文件：名称 / 通道…',
+                    'aria-label': '筛文件',
+                    value: auditFileQuery,
+                    onChange: (ev: any) => setAuditFileQuery(ev.target.value),
+                  }),
+                  auditFileQuery ? h('button', {
+                    className: 'hd-btn', style: S.btn, type: 'button',
+                    onClick: () => setAuditFileQuery(''),
+                  }, '清空') : null,
                   h('span', { style: S.meta },
                     auditList
-                      ? `共 ${files.length} 个文件　${bad} 个有 error　${warn} 个有 warn`
+                      ? `共 ${files.length} 个文件${fq ? `（筛出 ${filteredFiles.length}）` : ''}　${bad} 个有 error　${warn} 个有 warn`
                       : '正在读取待审查文件…'),
                 ),
                 h('div', { style: S.bar },
@@ -95,26 +113,29 @@
                 auditList
                   ? (files.length
                     ? h('div', { className: 'hd-scroll', style: { ...S.list, maxHeight: '420px' } },
-                        sortedFiles.map((f: any) => h('div', { key: f.file, className: 'hd-row hd-clickable', style: fileCard, role: 'button', tabIndex: 0,
-                          onClick: () => void openAuditFile(f.file),
-                          onKeyDown: (e: any) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); void openAuditFile(f.file) } } },
-                          h('div', { style: S.bar },
-                            h('span', { style: S.pillMod }, f.lane),
-                            h('strong', null, f.name),
-                            f.check
-                              ? h('span', { style: f.check.summary.error > 0 ? S.pillDel : (f.check.summary.warn > 0 ? S.pillMod : S.pillAdd) },
-                                  f.check.summary.error > 0 ? `check error ${f.check.summary.error}` : (f.check.summary.warn > 0 ? `check warn ${f.check.summary.warn}` : 'check 通过'))
-                              : h('span', { style: S.pill }, '未检查'),
-                            f.hasUploaded ? h('span', { style: S.pill }, '已上传有同名') : null,
-                          ),
-                          h('div', { style: S.meta },
-                            `${f.entries} 条　已译 ${f.filled}　空译 ${f.empty}　${(f.size / 1024).toFixed(0)} KB　更新 ${String(f.at).slice(0, 19).replace('T', ' ')}`),
-                          h('div', { style: { display: 'flex', gap: '4px', flexWrap: 'wrap' } },
-                            f.check?.results?.length
-                              ? f.check.results.map((r: any) => h('span', { key: r.id, style: S.pillMod }, `${r.id} ${r.level || ''}`))
-                              : null,
-                          ),
-                        )))
+                        sortedFiles.length
+                          ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: '2px' } },
+                              ...sortedFiles.map((f: any) => h('div', { key: f.file, className: 'hd-row hd-clickable', style: fileCard, role: 'button', tabIndex: 0,
+                                onClick: () => void openAuditFile(f.file),
+                                onKeyDown: (e: any) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); void openAuditFile(f.file) } } },
+                                h('div', { style: S.bar },
+                                  h('span', { style: S.pillMod }, f.lane),
+                                  h('strong', null, f.name),
+                                  h('span', { style: S.meta },
+                                    `${f.entries} 条　已译 ${f.filled}　空译 ${f.empty}　${(f.size / 1024).toFixed(0)} KB`),
+                                  h('span', { style: S.meta }, `更新 ${String(f.at).slice(0, 19).replace('T', ' ')}`),
+                                  f.check
+                                    ? h('span', { style: f.check.summary.error > 0 ? S.pillDel : (f.check.summary.warn > 0 ? S.pillMod : S.pillAdd) },
+                                        f.check.summary.error > 0 ? `check error ${f.check.summary.error}` : (f.check.summary.warn > 0 ? `check warn ${f.check.summary.warn}` : 'check 通过'))
+                                    : h('span', { style: S.pill }, '未检查'),
+                                  f.hasUploaded ? h('span', { style: S.pill }, '已上传有同名') : null,
+                                ),
+                                f.check?.results?.length
+                                  ? h('div', { style: { display: 'flex', gap: '4px', flexWrap: 'wrap' } },
+                                      ...f.check.results.map((r: any) => h('span', { key: r.id, style: S.pillMod }, `${r.id} ${r.level || ''}`)))
+                                  : null,
+                              )))
+                          : h('div', { style: S.empty }, '没有匹配的文件（清空筛选可恢复）。'))
                     : h('div', { style: S.empty }, '待审查（新译 / 回流）里没有 JSON 文件。'))
                   : Skeleton(S, 3, '正在读取待审查文件'),
               ),
@@ -140,7 +161,13 @@
             if (flag === 'diffBase') return e.flags.includes('diffBase')
             return true
           }
-          let shown = entries.filter(matchFlag)
+          const q = String(auditQuery || '').trim().toLowerCase()
+          const matchQuery = (e: any): boolean => {
+            if (!q) return true
+            const cur = edits[e.key] !== undefined ? edits[e.key] : e.zh
+            return [e.key, e.en, cur].some((v: any) => String(v || '').toLowerCase().includes(q))
+          }
+          let shown = entries.filter((e: any) => matchFlag(e) && matchQuery(e))
           // 审查条目排序：原顺序 / key / 英文 / 问题优先；方向可切换。
           if (auditEntrySort !== 'default') {
             const rank = (e: any): number =>
@@ -157,7 +184,7 @@
 
           const entryCard = {
             ...S.card,
-            padding: '8px 10px', marginBottom: '0', gap: '4px',
+            padding: '6px 9px', marginBottom: '0', gap: '3px',
           }
           const rowView = (e: any, i: number): any => {
             const id = e.key
@@ -178,7 +205,7 @@
                 : null,
               h('div', { style: S.bar },
                 h('input', {
-                  className: 'hd-field', style: { ...S.input, flex: '1 1 360px' },
+                  className: 'hd-field', style: { ...S.input, flex: '1 1 360px', height: '28px', padding: '0 9px' },
                   'aria-label': '译文（key ' + id + '）',
                   value: cur,
                   onChange: (ev: any) => setAuditEdits({ ...auditEdits, [id]: ev.target.value }),
@@ -221,10 +248,11 @@
             style: on ? S.btnOn : S.btn,
             onClick: () => { setAuditFilter(id); setAuditLimit(200) },
           }, `${label} ${n}`)
+          const panelCard = { ...S.card, padding: '8px 10px', marginBottom: '0', gap: '5px' }
 
           content = h('div', { key: 'rvwrap', style: { display: 'flex', flexDirection: 'column', gap: '6px' } },
             subBar,
-            h('div', { style: S.card },
+            h('div', { style: panelCard },
               h('div', { style: S.bar },
                 h('button', { className: 'hd-btn', style: S.btn, type: 'button', onClick: () => { setAuditFile(null); setAuditEdits({}); void loadAuditList() } }, '← 返回列表'),
                 h('strong', null, meta.name || auditFile),
@@ -250,6 +278,18 @@
                 chip('diffBase', '仅对比差异项', fcount((e: any) => e.flags.includes('diffBase')), flag === 'diffBase'),
               ),
               h('div', { style: S.bar },
+                h('input', {
+                  className: 'hd-field',
+                  style: { ...S.input, flex: '1 1 220px', minWidth: '160px', height: '28px', padding: '0 9px' },
+                  placeholder: '筛条目：key / 英文 / 译文…',
+                  'aria-label': '筛条目',
+                  value: auditQuery,
+                  onChange: (ev: any) => { setAuditQuery(ev.target.value); setAuditLimit(200) },
+                }),
+                auditQuery ? h('button', {
+                  className: 'hd-btn', style: S.btn, type: 'button',
+                  onClick: () => { setAuditQuery(''); setAuditLimit(200) },
+                }, '清空') : null,
                 h('span', { style: S.meta }, '条目排序'),
                 (() => {
                   const sb = (id: string, label: string): any => h('button', {
@@ -272,9 +312,13 @@
                 }, auditEntryDir === 'asc' ? '↑ 升序' : '↓ 降序'),
               ),
               check && check.results && check.results.length
-                ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: '2px' } },
-                    ...check.results.map((r: any) => h('div', { key: r.id, style: S.meta },
-                      `[${r.id} ${r.level || ''}] ${r.name || ''}　命中 ${(r.hits || []).length} 条`)))
+                ? h('div', { style: { display: 'flex', gap: '4px', flexWrap: 'wrap' } },
+                    h('span', { style: S.meta }, 'check 规则命中'),
+                    ...check.results.map((r: any) => h('span', {
+                      key: r.id,
+                      title: `${r.name || ''}　命中 ${(r.hits || []).length} 条`,
+                      style: r.level === 'error' ? S.pillDel : (r.level === 'warn' ? S.pillMod : S.pill),
+                    }, `${r.id} ${(r.hits || []).length ? '· ' + (r.hits || []).length : '0'}`)))
                 : null,
               h('div', { style: S.bar },
                 h('button', {
@@ -297,7 +341,7 @@
               ),
             ),
             shown.length
-              ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: '3px' } },
+              ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: '2px' } },
                   ...shown.slice(0, auditShown).map(rowView),
                   auditPager)
               : h('div', { style: S.empty }, '当前筛选下没有条目。'),
