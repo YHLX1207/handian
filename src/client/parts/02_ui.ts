@@ -478,6 +478,10 @@
           ...pill, border: '1px solid color-mix(in srgb, ' + T.err + ' 45%, transparent)',
           background: 'transparent', color: T.err, cursor: 'pointer', fontWeight: 400,
         },
+        btnWarn: {
+          ...pill, border: '1px solid color-mix(in srgb, ' + T.warn + ' 45%, transparent)',
+          background: 'transparent', color: T.warn, cursor: 'pointer', fontWeight: 400,
+        },
 
         // ── 列表与卡片 ──
         list: {
@@ -493,6 +497,18 @@
           padding: '14px 16px', borderRadius: T.rLg, marginBottom: '10px',
           background: T.card, border: hairline,
           display: 'flex', flexDirection: 'column' as const, gap: '8px',
+        },
+        /** 审查页单文件视图的吸顶操作条：滚到 1322 条中间也能保存 / 通过 / 返回。 */
+        auditSticky: {
+          position: 'sticky' as const, top: '0', zIndex: 4,
+          display: 'flex', flexDirection: 'column' as const, gap: '4px',
+          padding: '6px 10px', borderRadius: T.rMd,
+          background: T.card, border: hairline,
+        },
+        /** 已修改但未保存的条目标记（左侧强调色，不改布局）。 */
+        auditRowDirty: {
+          border: '1px solid color-mix(in srgb, ' + T.accent + ' 45%, transparent)',
+          boxShadow: 'inset 3px 0 0 ' + T.accent,
         },
 
         // ── 文字 ──

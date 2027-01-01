@@ -66,7 +66,14 @@ test('审查页：待审查文件可排序（时间 / 名称 / 条目数 + 升�
   // 条目搜索（key / 英文 / 译文）+ check 规则命中压缩成药丸行
   assert.match(t, /auditQuery/)
   assert.match(t, /筛条目/)
-  assert.match(t, /check 规则命中/)
+  assert.match(t, /check 规则/)
+  // 用户体验：规则药丸可点击筛条目、已改条目高亮、单文件视图吸顶操作条
+  assert.match(t, /auditRule/)
+  assert.match(t, /按此规则筛/)
+  assert.match(t, /auditRowDirty/)
+  assert.match(t, /auditSticky/)
+  assert.match(t, /sortBtn\('problem', '按问题'\)/)
+  assert.match(t, /confirmLeave/)
   // 待审查文件清单搜索（按名称 / 通道筛）
   assert.match(t, /筛文件/)
   assert.match(t, /auditFileQuery/)
@@ -74,9 +81,12 @@ test('审查页：待审查文件可排序（时间 / 名称 / 条目数 + 升�
   const panel = fs.readFileSync(path.join(partsDir, '08_panel.ts'), 'utf8')
   assert.match(panel, /const \[auditSort, setAuditSort\] = useState\('time'\)/)
   assert.match(panel, /const \[auditSortDir, setAuditSortDir\] = useState\('desc'\)/)
-  assert.match(panel, /const \[auditEntrySort, setAuditEntrySort\] = useState\('default'\)/)
+  assert.match(panel, /const \[auditEntrySort, setAuditEntrySort\] = useState\('issue'\)/)
   assert.match(panel, /const \[auditQuery, setAuditQuery\] = useState\(''\)/)
   assert.match(panel, /const \[auditFileQuery, setAuditFileQuery\] = useState\(''\)/)
+  assert.match(panel, /const \[auditRule, setAuditRule\] = useState\(''\)/)
+  // 切页/返回列表/重新读取前的未保存修改确认
+  assert.match(panel, /未保存的修改/)
 })
 
 test('诊断页：构建信息 / 运行时 / 存储 / SQLite / 客户端上报，调 diagnose + build + client-report', () => {

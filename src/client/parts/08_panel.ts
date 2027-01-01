@@ -56,7 +56,7 @@
         const [toolsTab, setToolsTab] = useState('auto')
         /** 待审查文件清单（/api/audit/list） */
         const [auditList, setAuditList] = useState<any>(null)
-        /** 待审查文件排序：time（更新时间）/ name（名称）/ entries（条目数）。 */
+        /** 待审查文件排序：time（更新时间）/ name（名称）/ entries（条目数）/ problem（问题数）。 */
         const [auditSort, setAuditSort] = useState('time')
         /** 排序方向：desc（降序，默认时间新→旧）/ asc（升序）。 */
         const [auditSortDir, setAuditSortDir] = useState('desc')
@@ -71,10 +71,12 @@
         const [auditQuery, setAuditQuery] = useState('')
         /** 条目筛选 chip */
         const [auditFilter, setAuditFilter] = useState('all')
-        /** 审查条目排序：default（原顺序）/ key / en / issue（问题优先）。 */
-        const [auditEntrySort, setAuditEntrySort] = useState('default')
+        /** 审查条目排序：issue（问题优先，默认）/ default（原顺序）/ key / en。 */
+        const [auditEntrySort, setAuditEntrySort] = useState('issue')
         /** 审查条目排序方向：asc / desc。 */
         const [auditEntryDir, setAuditEntryDir] = useState('asc')
+        /** 按 check 规则筛条目（点规则药丸切换，空串=不筛）。 */
+        const [auditRule, setAuditRule] = useState('')
         /** 审查条目的分页上限（原先是硬截断 400 条）。 */
         const [auditLimit, setAuditLimit] = useState(200)
         /** 诊断页 */
@@ -568,7 +570,7 @@
           if (!d.ok) throw new Error(String(d.error || '读取失败'))
           setAuditFile(file)
           setAuditInfo(d)
-          if (!keepEdits) { setAuditEdits({}); setAuditFilter('all'); setAuditQuery('') }
+          if (!keepEdits) { setAuditEdits({}); setAuditFilter('all'); setAuditQuery(''); setAuditRule('') }
         }), [guard])
 
         /** 保存修改（写回待审查文件）并复检。 */
@@ -719,7 +721,21 @@
         const tabs = open
           ? h(TabBar, {
               key: 'tabs', tabs: TABS, active: tab, compact: !initialOpen, S,
-              onSelect: (id: string) => { setTab(id); pushToast('') },
+              onSelect: (id: string) => {
+                // 审查页有未保存修改时，切走先确认（否则那些改动会静默丢失）
+                const dirty = tab === 'review' && id !== 'review'
+                  ? Object.keys(auditEdits || {}).length
+                  : 0
+                if (dirty > 0) {
+                  ask(`审查页有 ${dirty} 条未保存的修改，切到别的页签会丢失。`, () => {
+                    setAuditEdits({})
+                    setTab(id)
+                    pushToast('')
+                  })
+                  return
+                }
+                setTab(id); pushToast('')
+              },
             })
           : null
 
