@@ -38,6 +38,33 @@ test('知识候选队列（审查页子视图）：筛选（关键词 + 动作�
   assert.match(t, /全部动作/); assert.match(t, /取消全选|全选 \(/)
   assert.match(t, /type: 'checkbox'/)
   assert.match(t, /显示 \$\{proposals\.length\} \/ \$\{proposalsAll\.length\} 条/)
+  // 排序：创建时间 / 标题 / 目标 / 动作 + 升降序
+  assert.match(t, /reviewSort/); assert.match(t, /最近创建/); assert.match(t, /pCreated/); assert.match(t, /aria-pressed/)
+  const panel = fs.readFileSync(path.join(partsDir, '08_panel.ts'), 'utf8')
+  assert.match(panel, /const \[reviewSort, setReviewSort\] = useState\('created'\)/)
+  assert.match(panel, /const \[reviewSortDir, setReviewSortDir\] = useState\('desc'\)/)
+})
+
+test('其它列表也补齐排序：回流候选 / 备份 / 模组档案 / 体检发现 / 规则对照 / 界面域 / 版本历史', () => {
+  const read = (n) => fs.readFileSync(path.join(partsDir, n), 'utf8')
+  const learn = read('tab_learn.ts')
+  assert.match(learn, /learnSort/); assert.match(learn, /按出现次数/); assert.match(learn, /按英文/); assert.match(learn, /sortedCandidates/)
+  const settings = read('tab_settings.ts')
+  assert.match(settings, /backupSort/); assert.match(settings, /按大小/); assert.match(settings, /按名称/)
+  const mod = read('tab_mod.ts')
+  assert.match(mod, /modSort/); assert.match(mod, /按状态/); assert.match(mod, /sortedItems/)
+  const scan = read('tab_scan.ts')
+  assert.match(scan, /scanSort/); assert.match(scan, /按严重度/); assert.match(scan, /rulesSort/); assert.match(scan, /按级别/); assert.match(scan, /domSort/); assert.match(scan, /按次数/)
+  const versions = read('tab_versions.ts')
+  assert.match(versions, /verSortDir/); assert.match(versions, /最新在前/); assert.match(versions, /sortedVersions/)
+  const panel = fs.readFileSync(path.join(partsDir, '08_panel.ts'), 'utf8')
+  for (const s of ['learnSort', 'backupSort', 'modSort', 'scanSort', 'rulesSort', 'domSort', 'verSortDir']) {
+    assert.ok(panel.includes('const [' + s), 'panel 应有状态 ' + s)
+  }
+  // 搜索结果排序（相关度 / 最近更新 / 标题）
+  const kb = read('tab_kb.ts')
+  assert.match(kb, /hitSort/); assert.match(kb, /相关度/); assert.match(kb, /最近更新/); assert.match(kb, /setHitSort/)
+  assert.match(panel, /const \[hitSort, setHitSort\] = useState\('weight'\)/)
 })
 
 test('设置页：分组（审核/注入/体检与回流/导入导出与备份）+ 搜索', () => {

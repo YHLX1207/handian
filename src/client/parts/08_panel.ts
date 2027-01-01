@@ -27,6 +27,8 @@
         const [kbSort, setKbSort] = useState('updated')
         /** 只显示未批准（草稿等）的条目。 */
         const [kbDraftOnly, setKbDraftOnly] = useState(false)
+        /** 搜索结果排序：weight（相关度，默认）/ updated（最近更新）/ title（标题）。 */
+        const [hitSort, setHitSort] = useState('weight')
         const [doc, setDoc] = useState<DocView | null>(null)
 
         // 审查
@@ -35,6 +37,9 @@
         /** 审查筛选：动作类型 / 关键词（在已取回的候选上过滤）。 */
         const [reviewKind, setReviewKind] = useState('all')
         const [reviewQuery, setReviewQuery] = useState('')
+        /** 知识候选队列排序：created（创建时间）/ title（标题）/ action（动作）/ target（目标）。 */
+        const [reviewSort, setReviewSort] = useState('created')
+        const [reviewSortDir, setReviewSortDir] = useState('desc')
         /** 已勾选的候选 id（批量批准/拒绝用）。 */
         const [reviewChecked, setReviewChecked] = useState<string[]>([])
         /** 设置页：搜索词 + 分组折叠。 */
@@ -100,6 +105,9 @@
         const [lookText, setLookText] = useState('')
         const [lookRes, setLookRes] = useState<any>(null)
         const [learn, setLearn] = useState<any>(null)
+        /** 术语回流候选排序：count（出现次数）/ en（英文） */
+        const [learnSort, setLearnSort] = useState('count')
+        const [learnSortDir, setLearnSortDir] = useState('desc')
         /** 回流页：被勾选要单独入库的候选（存 en）。空数组 = 没勾选 → 全量。 */
         const [learnPick, setLearnPick] = useState<string[]>([])
 
@@ -122,6 +130,20 @@
         // 备份与恢复
         const [backups, setBackups] = useState<any[]>([])
         const [backupPreview, setBackupPreview] = useState<any>(null)
+        /** 备份列表排序：time（时间）/ size（大小）/ name（名称）。 */
+        const [backupSort, setBackupSort] = useState('time')
+        const [backupSortDir, setBackupSortDir] = useState('desc')
+        /** 模组档案覆盖排序：status（缺→草稿→可用）/ name / entries。 */
+        const [modSort, setModSort] = useState('status')
+        const [modSortDir, setModSortDir] = useState('asc')
+        /** 体检发现排序：default / severity / count。 */
+        const [scanSort, setScanSort] = useState('default')
+        /** 规则对照排序：default / id / level。 */
+        const [rulesSort, setRulesSort] = useState('default')
+        /** 界面域子页排序：count（按次数）/ en（按英文）。 */
+        const [domSort, setDomSort] = useState('count')
+        /** 版本历史排序方向：desc（最新在前）/ asc。 */
+        const [verSortDir, setVerSortDir] = useState('desc')
 
         // ── 长列表分页 ──────────────────────────────────────────────
         // 这几处原来是 `.slice(0, N)` **静默丢弃**剩余条目，用户看不到也没提示。
@@ -203,12 +225,12 @@
 
         const doSearch = useCallback((q: string) => guard(async () => {
           const seq = ++searchCtrl.seq
-          const d = await api('/handian/api/search', { q, limit: '40' })
+          const d = await api('/handian/api/search', { q, limit: '40', sort: hitSort })
           // 过期响应（后面又发了更新的查询）直接丢弃，不覆盖新结果
           if (seq !== searchCtrl.seq) return
           setHits(d.results || [])
           setDoc(null)
-        }), [guard, searchCtrl])
+        }), [guard, searchCtrl, hitSort])
 
         /** 输入防抖：停 250ms 再查；清空时立即清结果并回到分类浏览。 */
         const scheduleSearch = useCallback((value: string) => {

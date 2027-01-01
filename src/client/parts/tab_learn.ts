@@ -5,6 +5,18 @@
           const w = learn.write || {}
           const wouldAdd = Number(w.wouldAdd ?? 0)
           const pickedN = learnPick.length
+          // 候选排序：出现次数（默认降序）/ 英文（默认升序），支持切换方向
+          const ldir = learnSortDir === 'asc' ? 1 : -1
+          const sortedCandidates: Candidate[] = [...(learn.candidates || [])].sort((a: Candidate, b: Candidate) => {
+            if (learnSort === 'en') return ldir * String(a.en || '').localeCompare(String(b.en || ''), 'zh')
+            return ldir * (Number(a.count || 0) - Number(b.count || 0))
+          })
+          const lsortBtn = (id: string, label: string): any => h('button', {
+            key: 'ls-' + id, className: 'hd-btn', type: 'button',
+            'aria-pressed': learnSort === id,
+            style: learnSort === id ? S.btnOn : S.btn,
+            onClick: () => { setLearnSort(id); setLearnSortDir(id === 'en' ? 'asc' : 'desc') },
+          }, label)
           content = h('div', { key: 'ln', style: { display: 'flex', flexDirection: 'column', gap: '5px' } },
             h('div', { style: S.bar },
               h('span', { style: S.meta }, `回流候选 ${learn.total} 个（高频、译法唯一、未入库）`),
@@ -37,11 +49,21 @@
                   }, '清空勾选')
                 : null,
             ),
+            h('div', { style: S.bar },
+              h('span', { style: S.meta }, '排序'),
+              lsortBtn('count', '按出现次数'),
+              lsortBtn('en', '按英文'),
+              h('button', {
+                className: 'hd-btn', type: 'button', style: S.btn,
+                title: learnSortDir === 'asc' ? '当前升序，点击改为降序' : '当前降序，点击改为升序',
+                onClick: () => setLearnSortDir(learnSortDir === 'asc' ? 'desc' : 'asc'),
+              }, learnSortDir === 'asc' ? '↑ 升序' : '↓ 降序'),
+            ),
             w.error
               ? h('div', { style: S.err }, `检查写入条件失败：${String(w.error)}`)
               : null,
             h('div', { className: 'hd-scroll', style: S.list },
-              (learn.candidates || []).slice(0, pageLearn.shown).map((r: Candidate, i: number) => h('div', {
+              sortedCandidates.slice(0, pageLearn.shown).map((r: Candidate, i: number) => h('div', {
                 key: i, className: 'hd-row', style: S.row,
               },
                 // 勾选框：勾了就只入库选中的（2026-10-29 加）

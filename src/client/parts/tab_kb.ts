@@ -214,18 +214,33 @@
 
               // 搜索时才把分类栏换成「搜索结果」说明；平时分类常驻
               query.trim()
-                ? h('div', { className: 'hd-scroll', style: S.docGrid },
-                    hits.length
-                      ? hits.map((x) => clickRow(
-                          x.slug, S.docCard, '打开：' + String(x.title ?? x.slug),
-                          () => void openDoc(x.slug), 'hd-doc-card',
-                          h('div', { style: S.docTitle }, x.title ?? x.slug),
-                          h('div', { style: S.bar },
-                            h('span', { style: S.pill }, KIND_LABEL[x.kind] || x.kind),
-                            x.snippet ? h('span', { style: S.meta }, x.snippet) : null,
-                          ),
-                        ))
-                      : h('div', { style: S.empty }, '没有命中。换个更短的词试试（多词按 AND；也可用 hd_ask 工具）。'),
+                ? h('div', { key: 'results', style: { display: 'flex', flexDirection: 'column', gap: '6px' } },
+                    h('div', { style: S.bar },
+                      h('span', { style: S.meta }, '排序'),
+                      ...([
+                        ['weight', '相关度'],
+                        ['updated', '最近更新'],
+                        ['title', '标题'],
+                      ] as Array<[string, string]>).map(([id, label]) => h('button', {
+                        key: 'hs-' + id, className: 'hd-btn', type: 'button',
+                        'aria-pressed': hitSort === id,
+                        style: hitSort === id ? S.btnOn : S.btn,
+                        onClick: () => { setHitSort(id); void doSearch(query) },
+                      }, label)),
+                    ),
+                    h('div', { className: 'hd-scroll', style: S.docGrid },
+                      hits.length
+                        ? hits.map((x) => clickRow(
+                            x.slug, S.docCard, '打开：' + String(x.title ?? x.slug),
+                            () => void openDoc(x.slug), 'hd-doc-card',
+                            h('div', { style: S.docTitle }, x.title ?? x.slug),
+                            h('div', { style: S.bar },
+                              h('span', { style: S.pill }, KIND_LABEL[x.kind] || x.kind),
+                              x.snippet ? h('span', { style: S.meta }, x.snippet) : null,
+                            ),
+                          ))
+                        : h('div', { style: S.empty }, '没有命中。换个更短的词试试（多词按 AND；也可用 hd_ask 工具）。'),
+                    ),
                   )
                 : h('div', { key: 'browse', style: { display: 'flex', flexDirection: 'column', gap: '6px' } },
                     tabs,

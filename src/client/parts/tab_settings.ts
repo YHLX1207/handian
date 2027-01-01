@@ -222,10 +222,36 @@
                 onClick: () => ask('只保留最新 5 份备份？\n\n更早的会被删除，无法恢复。', () => void pruneBackupsNow(5)),
               }, '清理旧备份（保留 5 份）'),
             ),
+            backups.length > 1
+              ? h('div', { style: S.bar },
+                  h('span', { style: S.meta }, '排序'),
+                  ...([
+                    ['time', '按时间'],
+                    ['size', '按大小'],
+                    ['name', '按名称'],
+                  ] as Array<[string, string]>).map(([id, label]) => h('button', {
+                    key: 'bs-' + id, className: 'hd-btn', type: 'button',
+                    'aria-pressed': backupSort === id,
+                    style: backupSort === id ? S.btnOn : S.btn,
+                    onClick: () => { setBackupSort(id); setBackupSortDir(id === 'name' ? 'asc' : 'desc') },
+                  }, label)),
+                  h('button', {
+                    className: 'hd-btn', type: 'button', style: S.btn,
+                    title: backupSortDir === 'desc' ? '当前降序，点击改为升序' : '当前升序，点击改为降序',
+                    onClick: () => setBackupSortDir(backupSortDir === 'asc' ? 'desc' : 'asc'),
+                  }, backupSortDir === 'asc' ? '↑ 升序' : '↓ 降序'),
+                )
+              : null,
             backups.length
               ? h('div', null,
                   h('div', { className: 'hd-scroll', style: S.list },
-                    backups.slice(0, pageBackups.shown).map((b: any) => h('div', {
+                    [...backups].sort((a: any, b: any) => {
+                      const d = backupSortDir === 'asc' ? 1 : -1
+                      if (backupSort === 'size') return d * (Number(a.bytes || 0) - Number(b.bytes || 0))
+                      if (backupSort === 'name') return d * String(a.name || '').localeCompare(String(b.name || ''), 'zh')
+                      const ta = String(a.name || '').localeCompare(String(b.name || ''))
+                      return d * ta
+                    }).slice(0, pageBackups.shown).map((b: any) => h('div', {
                       key: b.name, style: S.card,
                     },
                     h('div', { style: S.bar },

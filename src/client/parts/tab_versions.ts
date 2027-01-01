@@ -4,6 +4,10 @@
         }
         function renderTabVersions(): any {
           let content: any = null
+          // 版本历史排序：最新在前（默认）/ 最早在前
+          const vdir = verSortDir === 'asc' ? 1 : -1
+          const sortedVersions = [...verList].sort((a, b) =>
+            vdir * String(a.stamp || '').localeCompare(String(b.stamp || '')))
           const vsel = (stamp: string): void => {
             if (!verA || (verA && verB !== '@now')) {
               setVerA(stamp)
@@ -24,10 +28,17 @@
                 onKeyDown: (e: any) => { if (e.key === 'Enter') void loadVersions(verSlug) },
               }),
               h('button', { className: 'hd-btn', style: S.btn, type: 'button', onClick: () => void loadVersions(verSlug) }, '查历史'),
+              verList.length > 1
+                ? h('button', {
+                    className: 'hd-btn', style: S.btn, type: 'button',
+                    title: verSortDir === 'desc' ? '当前最新在前，点击改为最早在前' : '当前最早在前，点击改为最新在前',
+                    onClick: () => setVerSortDir(verSortDir === 'desc' ? 'asc' : 'desc'),
+                  }, verSortDir === 'desc' ? '↓ 最新在前' : '↑ 最早在前')
+                : null,
             ),
             verList.length
               ? h('div', { className: 'hd-scroll', style: S.list },
-                  verList.map((v) => h('div', { key: v.stamp, className: 'hd-row', style: S.row },
+                  sortedVersions.map((v) => h('div', { key: v.stamp, className: 'hd-row', style: S.row },
                     h('div', { style: S.bar },
                       h('strong', null, String(v.stamp).slice(0, 19)),
                       h('span', { style: S.meta }, v.note || ''),

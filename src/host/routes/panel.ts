@@ -83,10 +83,13 @@ export function routes_panel(rt: () => Runtime, q: (req: { query?: Record<string
         const kind = q(req, 'kind')
         const status = q(req, 'status')
         const limit = Number(q(req, 'limit') || 30) || 30
+        const sortRaw = q(req, 'sort') || 'weight'
+        const sort = sortRaw === 'updated' || sortRaw === 'title' ? sortRaw : 'weight'
         const hits = search(
           r.db, query,
           { ...(kind ? { kind } : {}), ...(status ? { status } : {}) },
           limit,
+          sort,
         )
         return {
           ok: true, query, total: hits.length,

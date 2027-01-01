@@ -30,7 +30,7 @@
 
           const q = reviewQuery.trim().toLowerCase()
 
-          const proposals: Proposal[] = proposalsAll.filter((p) => {
+          let proposals: Proposal[] = proposalsAll.filter((p) => {
 
             if (reviewKind !== 'all' && p.action !== reviewKind) return false
 
@@ -42,6 +42,20 @@
 
           })
 
+          // 排序：创建时间（新→旧）/ 标题 / 动作 / 目标 slug；可切换升降序
+          const rdir = reviewSortDir === 'asc' ? 1 : -1
+          const pTitle = (p: Proposal): string => String(p.payload?.title || p.targetSlug || '(无标题)')
+          const pCreated = (p: Proposal): string => String((p as any).createdAt || '')
+          proposals = [...proposals].sort((a: Proposal, b: Proposal) => {
+            if (reviewSort === 'title') return rdir * pTitle(a).localeCompare(pTitle(b), 'zh')
+            if (reviewSort === 'action') {
+              const c = rdir * String(a.action || '').localeCompare(String(b.action || ''))
+              return c !== 0 ? c : rdir * pTitle(a).localeCompare(pTitle(b), 'zh')
+            }
+            if (reviewSort === 'target') return rdir * String(a.targetSlug || '').localeCompare(String(b.targetSlug || ''), 'zh')
+            const c = rdir * pCreated(a).localeCompare(pCreated(b))
+            return c !== 0 ? c : rdir * pTitle(a).localeCompare(pTitle(b), 'zh')
+          })
           const pendingIds = proposals.filter((p) => p.status === 'pending').map((p) => p.id)
 
           const checked = reviewChecked.filter((id) => pendingIds.includes(id))
@@ -429,6 +443,47 @@
                 ),
 
                 h('span', { style: S.meta }, `显示 ${proposals.length} / ${proposalsAll.length} 条`),
+
+              ),
+
+              h('div', { style: S.bar },
+
+                h('span', { style: S.meta }, '排序'),
+
+                ...([
+                  ['created', '最近创建'],
+                  ['title', '标题'],
+                  ['target', '目标'],
+                  ['action', '动作'],
+                ] as Array<[string, string]>).map(([id, label]) => h('button', {
+
+                  key: 'rs-' + id, className: 'hd-btn', type: 'button',
+
+                  'aria-pressed': reviewSort === id,
+
+                  style: reviewSort === id ? S.btnOn : S.btn,
+
+                  onClick: () => {
+
+                    setReviewSort(id)
+
+                    setReviewSortDir(id === 'created' ? 'desc' : 'asc')
+
+                  },
+
+                }, label)),
+
+                h('button', {
+
+                  className: 'hd-btn', type: 'button',
+
+                  style: S.btn,
+
+                  title: reviewSortDir === 'asc' ? '当前升序，点击改为降序' : '当前降序，点击改为升序',
+
+                  onClick: () => setReviewSortDir(reviewSortDir === 'asc' ? 'desc' : 'asc'),
+
+                }, reviewSortDir === 'asc' ? '↑ 升序' : '↓ 降序'),
 
               ),
 

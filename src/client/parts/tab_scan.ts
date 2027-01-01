@@ -58,11 +58,35 @@
                 : Skeleton(S, 2, '正在跑增量体检'),
             )
           } else if (scanExtraTab === 'rules') {
+            // 规则对照排序：默认 / 按 id / 按级别（error → warn → info）
+            const lvRank = (x: any): number => (x.level === 'error' ? 0 : x.level === 'warn' ? 1 : 2)
+            const ruleRows = [...(rulesData?.rows || [])].sort((a: any, b: any) => {
+              if (rulesSort === 'id') return String(a.id || '').localeCompare(String(b.id || ''), 'en')
+              if (rulesSort === 'level') {
+                const c = lvRank(a) - lvRank(b)
+                return c !== 0 ? c : String(a.id || '').localeCompare(String(b.id || ''), 'en')
+              }
+              return 0
+            })
+            const rsortBtn = (id: string, label: string): any => h('button', {
+              key: 'rs-' + id, className: 'hd-btn', type: 'button',
+              'aria-pressed': rulesSort === id,
+              style: rulesSort === id ? S.btnOn : S.btn,
+              onClick: () => setRulesSort(id),
+            }, label)
             content = h('div', { key: 'rules', style: { display: 'flex', flexDirection: 'column', gap: '6px' } },
               subBar,
               rulesData
+                ? h('div', { style: S.bar },
+                    h('span', { style: S.meta }, '排序'),
+                    rsortBtn('default', '默认'),
+                    rsortBtn('id', '按编号'),
+                    rsortBtn('level', '按级别'),
+                  )
+                : null,
+              rulesData
                 ? h('div', { className: 'hd-scroll', style: S.list },
-                    (rulesData.rows || []).map((x: any) => h('div', { key: x.id, style: S.card },
+                    ruleRows.map((x: any) => h('div', { key: x.id, style: S.card },
                       h('div', { style: S.bar },
                         h('span', {
                           style: x.level === 'error' ? S.pillDel : (x.level === 'warn' ? S.pillMod : S.pill),
@@ -98,19 +122,33 @@
             content = h('div', { key: 'dom', style: { display: 'flex', flexDirection: 'column', gap: '6px' } },
               subBar,
               modscanData
+                ? h('div', { style: S.bar },
+                    h('span', { style: S.meta }, '排序'),
+                    ...([
+                      ['count', '按次数'],
+                      ['en', '按英文'],
+                    ] as Array<[string, string]>).map(([id, label]) => h('button', {
+                      key: 'ds-' + id, className: 'hd-btn', type: 'button',
+                      'aria-pressed': domSort === id,
+                      style: domSort === id ? S.btnOn : S.btn,
+                      onClick: () => setDomSort(id),
+                    }, label)),
+                  )
+                : null,
+              modscanData
                 ? h('div', { className: 'hd-scroll', style: S.list },
                     h('div', { style: S.card },
                       h('div', { style: S.meta },
                         `${modscanData.files ?? 0} 文件 / ${t.mods ?? 0} 模组 / ${t.entries ?? 0} 条　` +
                         `已译 ${t.translated ?? 0}　未译 ${t.missing ?? 0}　域 ${t.domains ?? 0} 种`),
-                      ...domList.slice(0, 40).map(([d, n]) =>
+                      ...(domSort === 'en' ? [...domList].sort((a, b) => String(a[0]).localeCompare(String(b[0]))) : domList).slice(0, 40).map(([d, n]) =>
                         h('div', { key: d, style: S.meta }, `${d}：出现在 ${n} 个文件`)),
                     ),
                     variants.length
                       ? h('div', { style: S.card },
                           h('div', { style: S.meta },
                             `同英文不同译文 ${variants.length} 组（语境分化的实证，可直接喂术语域模型）`),
-                          ...variants.slice(0, 20).map((x: any, i: number) =>
+                          ...(domSort === 'en' ? [...variants].sort((a: any, b: any) => String(a.en || '').localeCompare(String(b.en || ''))) : [...variants].sort((a: any, b: any) => (Number(b.variants?.length || 0) - Number(a.variants?.length || 0)))).slice(0, 20).map((x: any, i: number) =>
                             h('div', { key: 'v' + i, style: S.meta },
                               `${x.en}　→　` +
                               (x.variants || []).map((v: any) => `「${v.zh}」×${v.count}`).join('  |  '))))
@@ -119,7 +157,7 @@
                       ? h('div', { style: S.card },
                           h('div', { style: S.meta },
                             `跨域撞词 ${(modscanData.crossDomain || []).length} 个（翻译前必须查语料）`),
-                          ...(modscanData.crossDomain || []).slice(0, 30).map((x: any, i: number) =>
+                          ...(domSort === 'en' ? [...(modscanData.crossDomain || [])].sort((a: any, b: any) => String(a.en || '').localeCompare(String(b.en || ''))) : (modscanData.crossDomain || [])).slice(0, 30).map((x: any, i: number) =>
                             h('div', { key: i, style: S.meta }, `${x.en}　→ ${(x.domains || []).join(' / ')}`))
                         )
                       : null,
@@ -127,10 +165,34 @@
                 : Skeleton(S, 4, '正在分析界面域'),
             )
           } else {
+            // 体检发现排序：默认 / 按 severity / 按数量
+            const sevRank = (f: Finding): number => (f.severity === 'error' ? 0 : f.severity === 'warn' ? 1 : 2)
+            const findings = [...(scan.findings || [])].sort((a: Finding, b: Finding) => {
+              if (scanSort === 'severity') {
+                const c = sevRank(a) - sevRank(b)
+                return c !== 0 ? c : Number(b.count || 0) - Number(a.count || 0)
+              }
+              if (scanSort === 'count') return Number(b.count || 0) - Number(a.count || 0)
+              return 0
+            })
+            const fsortBtn = (id: string, label: string): any => h('button', {
+              key: 'fs-' + id, className: 'hd-btn', type: 'button',
+              'aria-pressed': scanSort === id,
+              style: scanSort === id ? S.btnOn : S.btn,
+              onClick: () => setScanSort(id),
+            }, label)
             content = h('div', { key: 'sc', style: { display: 'flex', flexDirection: 'column', gap: '5px' } },
               subBar,
               h('div', { style: S.meta }, `${scan.entries} 条目 / ${scan.files} 文件 / ${scan.elapsedMs} ms`),
-              ...(scan.findings || []).map((f: Finding) => h('div', { key: f.check + f.title },
+              (scan.findings || []).length > 1
+                ? h('div', { style: S.bar },
+                    h('span', { style: S.meta }, '排序'),
+                    fsortBtn('default', '默认'),
+                    fsortBtn('severity', '按严重度'),
+                    fsortBtn('count', '按数量'),
+                  )
+                : null,
+              ...findings.map((f: Finding) => h('div', { key: f.check + f.title },
                 // 标题里已含「N 组 / 涉及 M 条目」；`f.count` 与服务端 `detail` 也带上，
                 // 否则命中 40 处只列 6 条、也不说总数（2026-10-31 修）
                 h('div', { style: { marginTop: '4px' } }, h('strong', null, f.title)),
