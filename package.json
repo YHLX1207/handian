@@ -12,7 +12,7 @@
     "knowledge-base",
     "review-queue"
   ],
-  "license": "MIT",
+  "license": "Apache-2.0",
   "exports": {
     ".": "./lib/host/index.js",
     "./host": "./lib/host/index.js",
