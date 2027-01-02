@@ -15,8 +15,8 @@ Project Zomboid B42 模组汉化的**知识库 + 确定性门禁 + 审核流**�
 
 | 项 | 当前 |
 |---|---|
-| 版本 | **2.6.10** |
-| 测试 | **共 625 项**（无本机知识库/ASAR 数据环境实测 **619 通过 / 6 跳过 / 0 失败**） |
+| 版本 | **2.6.11** |
+| 测试 | **共 626 项**（本机全量数据 **626 通过 / 0 跳过 / 0 失败**） |
 | 自检 / 静态检查 / 对照 | 39 / 39 · 0 error · 18 / 18 |
 | CI | Node **22 & 24** 双矩阵，`build → lint → typecheck → selfcheck → tests → parity (fixture)` |
 | 规模 | 23 个 agent 工具 · 42 条 HTTP 路由 · 8 个面板标签页 |
@@ -169,7 +169,7 @@ dsh plugin --profile desktop add file:<本包目录或 .tgz>
 ```powershell
 node scripts/build.mjs               # 构建 src/ → lib/
 node scripts/lint.mjs                # 零依赖静态检查
-node --test "tests/**/*.test.mjs"    # 625 项（无本机数据环境 619 通过 / 6 跳过）
+node --test "tests/**/*.test.mjs"    # 626 项（本机全量数据全部通过）
 node scripts/selfcheck.mjs           # 39 项插件清单审计
 npm run parity:fixture              # CI 固定小数据集 18 项对照（漂移必 exit 1）
 node tests/parity.mjs                # 本机真实语料的 18 项对照基线

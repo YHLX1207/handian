@@ -97,6 +97,9 @@ check('files 含 lib', files.some((f) => String(f).startsWith('lib')))
 check('files 含 cordis.patch.yml', files.includes('cordis.patch.yml'))
 check('files 含 locale', files.some((f) => String(f).startsWith('locale')))
 check('files 含 icon', files.some((f) => String(f).startsWith('icon')))
+// Apache-2.0 §4：分发物必须带上 NOTICE（npm 包只打 files 白名单，漏了就不随包分发）
+check('files 含 LICENSE', files.includes('LICENSE'))
+check('files 含 NOTICE', files.includes('NOTICE'))
 
 // ── 8. 构建产物与源码一一对应 ──
 function walkTs(dir, out = []) {

@@ -225,6 +225,55 @@ test('UX：译文审查改回原值立即消脏，保存请求未返回时按钮
   } finally { globalThis.fetch = prevFetch }
 })
 
+/**
+ * 边界：用户**没有逐条勾选**（reviewChecked 为空），直接点「批准 (N)」。
+ * doBulk 走的是整表 pendingIds；部分失败后 prev 是空数组，
+ * 仍应把失败项勾上，否则「只保留失败项勾选方便重试」在这个入口不生效。
+ */
+test('UX：未勾选直接批量批准部分失败时，失败项仍被勾上方便重试', async () => {
+  let posts = []
+  globalThis.fetch = async (url, init) => {
+    const p = String(url).split('?')[0]
+    if (p === '/handian/api/review' && init?.method === 'POST') {
+      posts.push(JSON.parse(init.body))
+      return okRes({
+        ok: true, action: 'approve', total: 2, ok: 1, failed: 1, counts: { pending: 1 },
+        results: [{ id: 'good-id', ok: true }, { id: 'bad-id-123', ok: false, error: '基线已变化转为冲突' }],
+      })
+    }
+    if (p === '/handian/api/review') {
+      const list = posts.length
+        ? [{ id: 'bad-id-123', action: 'update', status: 'pending', targetSlug: 'b', origin: 't', payload: { title: '失败的候选' } }]
+        : [
+            { id: 'good-id', action: 'update', status: 'pending', targetSlug: 'g', origin: 't', payload: { title: '会成功的候选' } },
+            { id: 'bad-id-123', action: 'update', status: 'pending', targetSlug: 'b', origin: 't', payload: { title: '会失败的候选' } },
+          ]
+      return okRes({ ok: true, counts: { pending: list.length }, limit: 500, proposals: list })
+    }
+    if (p === '/handian/api/audit/list') return okRes({ ok: true, files: [] })
+    return okRes({ ok: true })
+  }
+  try {
+    const p = mount()
+    let tree = p.render()
+    click(tree, '审查')
+    tree = p.render()
+    click(tree, '知识候选队列')
+    tree = await settle(p)
+    // 不勾任何 checkbox，直接点「批准 (2)」
+    click(tree, '批准 (')
+    tree = p.render()
+    click(tree, '确定')
+    tree = await settle(p)
+    assert.equal(posts.length, 1, '应发出一次批量请求')
+    assert.equal(posts[0].ids.length, 2, '未勾选时应处理整表 pendingIds')
+    const errToast = client.__test.toastState.items.find((x) => x.kind === 'error' && x.text.includes('批量批准'))
+    assert.ok(errToast, '部分失败应弹 error 级提示')
+    const cbLeft = collect(tree).find((n) => n.type === 'input' && n.props.type === 'checkbox')
+    assert.ok(cbLeft && cbLeft.props.checked === true, '未勾选入口下失败项也应勾上')
+  } finally { globalThis.fetch = prevFetch }
+})
+
 // ── 4 & 5 & 6. 知识编辑未保存保护 + 确认条细节 + beforeunload ───────
 async function enterEditWithChanges(t, extraText) {
   let tree = t.render()

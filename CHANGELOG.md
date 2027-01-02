@@ -2,6 +2,20 @@
 
 本文件记录汉典（Handian）的**实质性变化**。格式按版本倒序，类型分组参考 Keep a Changelog。
 
+## 2.6.11 — 2027-01-02
+
+### 修 v2.6.10 审计发现的四处问题
+
+- **`NOTICE` 打进 npm 包**：`package.json` 的 `files` 补上 `LICENSE` / `NOTICE`（Apache-2.0 §4 要求分发物保留 NOTICE；此前 `pnpm pack` 只有 LICENSE）。`selfcheck.mjs` 增加对应断言（39 → 41 项）。
+- **删掉 `searchBusy` 死状态**：`guard` 的 `quiet` 分支原来 set 了一个从未渲染的 `searchBusy`，现在只做「不占全局 busy、不清页面错误」这一件事，状态与代码一致。
+- **批量部分失败后失败项勾选补齐**：用户未逐条勾选、直接对整表点批量时 `prev` 为空数组，此前过滤后仍是空，失败项不会勾上；现在保留已有勾选里的失败项，否则把失败项全部勾上，与「只保留失败项方便重试」的承诺一致。
+- 新增 1 项回归测试（`ui-ux-v2610.test.mjs`），覆盖「未勾选直接批量失败」入口。
+
+### 验证
+
+- **626 通过 / 0 失败 / 0 跳过**（本机全量数据）、**tsc 0 error**、**41 / 41 自检**、**0 lint error / 0 warn**、`parity:fixture` 一致。
+- `pnpm pack` 实测 tarball 含 `package/LICENSE` 与 `package/NOTICE`。
+
 ## 2.6.10 — 2027-01-02
 
 ### 面板 UX：连续审批、防误操作与错误可读性

@@ -1,6 +1,6 @@
 {
   "name": "handian",
-  "version": "2.6.10",
+  "version": "2.6.11",
   "private": false,
   "type": "module",
   "description": "汉典：Project Zomboid 模组汉化知识库与半自动流水线（DSH 宿主插件 + 内嵌面板）",
@@ -28,7 +28,8 @@
     "icon.svg",
     "README.md",
     "CHANGELOG.md",
-    "LICENSE"
+    "LICENSE",
+    "NOTICE"
   ],
   "scripts": {
     "build": "node scripts/build.mjs",

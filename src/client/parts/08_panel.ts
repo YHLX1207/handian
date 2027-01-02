@@ -218,19 +218,16 @@
           const quiet = opts?.quiet === true
           // quiet 用于打字搜索、行内查三源等纯查询：不占全局 busy、不清动作错误，
           // 避免后台查询和写操作并发时互相顶掉 busy 或把页面错误抹掉。
-          if (quiet) setSearchBusy(true)
-          else { setBusy(true); setErr(''); setMsg('') }
+          if (!quiet) { setBusy(true); setErr(''); setMsg('') }
           try { return await fn() } catch (e) {
             const msg = String((e as Error)?.message ?? e)
             if (!quiet) setErr(msg)
             pushToast(msg, 'error')
             return undefined
           } finally {
-            if (quiet) setSearchBusy(false)
-            else setBusy(false)
+            if (!quiet) setBusy(false)
           }
         }, [])
-        const [searchBusy, setSearchBusy] = useState(false)
 
         // ── 取数动作 ──────────────────────────────────────────────
 
@@ -347,7 +344,11 @@
               pushToast(`批量${label}：成功 ${okCount}，失败 ${fails.length} 条（${why}${fails.length > 3 ? '…' : ''}）`, 'error')
               // 只保留失败项的勾选，方便用户直接重试失败的这几条
               const failIds = new Set(fails.map((f) => String(f.id)))
-              setReviewChecked((prev: string[]) => prev.filter((x) => failIds.has(x)))
+              setReviewChecked((prev: string[]) => {
+                const keep = prev.filter((x) => failIds.has(x))
+                // 用户没勾选、直接对整表点批量时，prev 是空数组 —— 也要把失败项勾上
+                return keep.length ? keep : [...failIds]
+              })
             } else {
               pushToast(`批量${label}完成：成功 ${okCount} 条${d.message ? '（' + d.message + '）' : ''}`)
               setReviewChecked([])
