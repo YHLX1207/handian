@@ -1,3 +1,8 @@
 # parity fixture 按原样（LF）检出：指纹已对文本做 CRLF→LF 归一，
 # 这里再禁止 EOL 转换，保证不同平台拿到的输入字节一致。
 tests/fixtures/parity-data/** text eol=lf
+
+# 全仓文本统一 LF：避免 Windows 上编辑器/工具写成 CRLF 后，改几行却
+# 产出整文件 diff（v2.6.10 踩过：git show --stat 显示 2000+ 行，实际功能 660 行）。
+# 二进制与 npm 包产物不在版本库里，不受影响。
+* text=auto eol=lf

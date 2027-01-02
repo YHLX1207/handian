@@ -2,6 +2,17 @@
 
 本文件记录汉典（Handian）的**实质性变化**。格式按版本倒序，类型分组参考 Keep a Changelog。
 
+## 2.6.12 — 2027-01-02
+
+### 行尾统一 LF + .gitattributes
+
+- **全仓文本统一 LF**：83 个源文件/脚本/测试此前是 CRLF（Windows 编辑器写入），任何改几行的提交都会产出整文件 diff（v2.6.10 的 `git show --stat` 因此显示 2000+ 行、实际功能改动仅 660 行）。现在全部转为 LF，`.gitattributes` 加 `* text=auto eol=lf` 固定规则，避免复发。
+- 本次提交**不含任何语义改动**（`git diff -w` 只剩 `.gitattributes` 一行规则新增），测试/自检/parity 均未变化。
+
+### 验证
+
+- **626 通过 / 0 失败 / 0 跳过**、**tsc 0 error**、**41 / 41 自检**、**0 lint error / 0 warn**、`parity:fixture` 一致。
+
 ## 2.6.11 — 2027-01-02
 
 ### 修 v2.6.10 审计发现的四处问题
