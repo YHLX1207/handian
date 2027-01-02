@@ -130,4 +130,4 @@ node tests/parity.mjs                # 18 项对照基线
 
 ## 许可
 
-MIT License；详见 [LICENSE](LICENSE)。
+Apache License 2.0；详见 [LICENSE](LICENSE) 与 [NOTICE](NOTICE)。
