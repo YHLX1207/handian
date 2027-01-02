@@ -72,3 +72,40 @@ test('设置页：分组（审核/注入/体检与回流/导入导出与备份�
   for (const g of ['注入', '体检与回流', '导入导出与备份']) assert.ok(t.includes("'" + g + "'"), '应有分组 ' + g)
   assert.match(t, /settingsQuery/); assert.match(t, /搜索设置项/); assert.match(t, /aria-expanded/)
 })
+
+test('UI 优化：排序/筛选按钮统一 aria-pressed；搜索点排序用新 sort 重查；切页复位滚动并清错误；跳体检自动加载子页签数据', () => {
+  const partsDir = path.join(REPO_ROOT, 'src', 'client', 'parts');
+  const read = (n) => fs.readFileSync(path.join(partsDir, n), 'utf8');
+  // 搜索排序按钮传 sortOverride，避免闭包里 hitSort 还是旧值
+  const kb = read('tab_kb.ts')
+  assert.match(kb, /doSearch\(query, id\)/)
+  const panelSrc = read('08_panel.ts')
+  assert.match(panelSrc, /sortOverride/)
+  // 知识分类/排序胶囊带 aria-pressed
+  assert.match(kb, /'aria-pressed': active === 'all'/)
+  assert.match(kb, /'aria-pressed': kbSort === 'updated'/)
+  assert.match(kb, /'aria-pressed': hitSort === id/)
+  // 新建表单未提交时点取消要确认
+  assert.match(kb, /未提交的内容/)
+  // 搜索中显示骨架屏而不是「没有命中」
+  assert.match(kb, /searching/)
+  // 子页签统一 aria-pressed
+  for (const [file, re] of [
+    ['tab_review.ts', /'aria-pressed': auditTab === id/],
+    ['tab_scan.ts', /'aria-pressed': scanExtraTab === id/],
+    ['tab_settings.ts', /'aria-pressed': settingsTab === id/],
+    ['tab_tools.ts', /'aria-pressed': toolsTab === id/],
+    ['tab_look.ts', /'aria-pressed': lookTab === id/],
+    ['tab_knowledge_review.ts', /'aria-pressed': reviewStatus === s/],
+    ['tab_versions.ts', /'aria-pressed': verA === v\.stamp/],
+  ]) assert.match(read(file), re, file + ' 子页签应有 aria-pressed')
+  // 切页清错误 + 滚动复位（面板有滚动容器 id）
+  const panel = read('08_panel.ts')
+  assert.match(panel, /setErr\(''\)/)
+  assert.match(panel, /id: 'hd-scroll'/)
+  assert.match(panel, /scrollTo\(\{ top: 0 \}\)/)
+  // 跳体检（模组页）时按子页签补加载 modscan/rules
+  const scan = read('tab_scan.ts')
+  assert.match(scan, /scanExtraTab === 'domain' && !modscanData/)
+  assert.match(scan, /loadModscan\(\)/)
+})

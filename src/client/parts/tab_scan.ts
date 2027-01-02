@@ -1,4 +1,10 @@
-        function loadTabScan(): void { void guard(async () => setScan(await api('/handian/api/scan'))) }
+        function loadTabScan(): void {
+          void guard(async () => setScan(await api('/handian/api/scan')))
+          // 从别处跳进「界面域 / 规则对照 / 增量」子页签时，主数据不该只有 scan；
+          // 否则会看到空骨架或旧数据（模组页「去体检看界面域」就是这条路径）。
+          if (scanExtraTab === 'domain' && !modscanData) void loadModscan()
+          else if (scanExtraTab === 'rules' && !rulesData) void loadRules()
+        }
         function renderTabScan(): any {
           if (!scan) return renderFallback()
           let content: any = null
@@ -13,6 +19,7 @@
           const subTab = (id: string, label: string, onClick: () => void): any => {
             return h('button', {
               key: id, className: 'hd-btn', type: 'button',
+              'aria-pressed': scanExtraTab === id,
               style: scanExtraTab === id ? S.tabOn : S.tab,
               onClick: () => { setScanExtraTab(id); onClick() },
             }, label)

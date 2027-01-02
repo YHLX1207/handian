@@ -3,7 +3,6 @@
         const [open, setOpen] = useState(initialOpen)
         const [tab, setTab] = useState('kb')
         const [err, setErr] = useState('')
-        const [msg, setMsg] = useState('')
         const [busy, setBusy] = useState(false)
 
         // 知识
@@ -29,6 +28,8 @@
         const [kbDraftOnly, setKbDraftOnly] = useState(false)
         /** 搜索结果排序：weight（相关度，默认）/ updated（最近更新）/ title（标题）。 */
         const [hitSort, setHitSort] = useState('weight')
+        /** 搜索中（防抖后发请求到返回之间）：避免把「还在查」误显示成「没有命中」。 */
+        const [searching, setSearching] = useState(false)
         const [doc, setDoc] = useState<DocView | null>(null)
 
         // 审查
@@ -218,7 +219,7 @@
           const quiet = opts?.quiet === true
           // quiet 用于打字搜索、行内查三源等纯查询：不占全局 busy、不清动作错误，
           // 避免后台查询和写操作并发时互相顶掉 busy 或把页面错误抹掉。
-          if (!quiet) { setBusy(true); setErr(''); setMsg('') }
+          if (!quiet) { setBusy(true); setErr('') }
           try { return await fn() } catch (e) {
             const msg = String((e as Error)?.message ?? e)
             if (!quiet) setErr(msg)
@@ -237,21 +238,35 @@
           setKbGroups(d.groups || [])
         }), [guard])
 
-        const doSearch = useCallback((q: string) => guard(async () => {
+        /**
+         * 搜索。`sortOverride` 用于「点排序按钮后立刻用新排序重查」：
+         * 同一事件里 setHitSort 尚未触发重渲染，闭包里的 hitSort 还是旧值，
+         * 不传参就会用旧 sort 发一次请求（点了「最近更新」实际仍按相关度）。
+         */
+        const doSearch = useCallback((q: string, sortOverride?: string) => {
+          setSearching(true)
           const seq = ++searchCtrl.seq
-          const d = await api('/handian/api/search', { q, limit: '40', sort: hitSort })
-          // 过期响应（后面又发了更新的查询）直接丢弃，不覆盖新结果
-          if (seq !== searchCtrl.seq) return
-          setHits(d.results || [])
-          setDoc(null)
-          return d
-        }, { quiet: true }), [guard, searchCtrl, hitSort])
+          return guard(async () => {
+            try {
+              const d = await api('/handian/api/search', { q, limit: '40', sort: sortOverride || hitSort })
+              // 过期响应（后面又发了更新的查询）直接丢弃，不覆盖新结果
+              if (seq !== searchCtrl.seq) return
+              setHits(d.results || [])
+              setDoc(null)
+              return d
+            } finally {
+              // 只有最新那次请求负责关掉加载态，避免旧请求提前清掉
+              if (seq === searchCtrl.seq) setSearching(false)
+            }
+          }, { quiet: true })
+        }, [guard, searchCtrl, hitSort])
 
         /** 输入防抖：停 250ms 再查；清空时立即清结果并回到分类浏览。 */
         const scheduleSearch = useCallback((value: string) => {
           if (searchCtrl.timer) { clearTimeout(searchCtrl.timer); searchCtrl.timer = 0 }
           if (!value.trim()) {
             searchCtrl.seq++           // 让在途请求作废
+            setSearching(false)
             setHits([])
             void loadGroups()
             return
@@ -740,6 +755,13 @@
         useEffect(() => {
           if (!open) return
           report('tab', { id: tab })
+          // 换页签：清掉上一页留下的内联错误，并把内容区滚回顶部
+          // （否则切过去会停在上一页的滚动位置，错误条也还挂着旧页面的失败）
+          setErr('')
+          try {
+            const sc = typeof document !== 'undefined' ? document.getElementById('hd-scroll') : null
+            if (sc && typeof sc.scrollTo === 'function') sc.scrollTo({ top: 0 })
+          } catch { /* 测试环境没有 DOM */ }
           // 取数动作由各标签页自己的 `load` 提供（见 tab_*.ts 与下面的 TABS 注册表）。
           TABS.find((t) => t.id === tab)?.load?.()
           // `reloadKey` 只用来让「重试」能重新触发这一轮取数（tab 没变时 setTab 不会重跑）
@@ -781,7 +803,6 @@
             ),
             h('div', { key: 'ac', style: S.headingActions },
               busy ? h('span', { key: 'w', style: S.meta }, '处理中…') : null,
-              msg ? h('span', { key: 'm', style: S.meta }, msg) : null,
               initialOpen
                 ? null
                 : h('button', {
@@ -952,7 +973,7 @@
           return h('div', { className: 'hd-page', style: S.page }, [
             css,
             h('div', { style: S.pageHead }, [head, tabs, errLine]),
-            h('div', { className: 'hd-scroll', style: S.pageScroll },
+            h('div', { className: 'hd-scroll', id: 'hd-scroll', style: S.pageScroll },
               h('div', { style: S.pageContent }, inner)),
             toast,
           ])

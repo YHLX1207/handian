@@ -14,6 +14,8 @@
 
               key: s, className: 'hd-btn', type: 'button',
 
+              'aria-pressed': reviewStatus === s,
+
               style: reviewStatus === s ? S.btnOn : S.btn,
 
               onClick: () => { setDiffId(''); setDiffData(null); void loadReview(s) },
@@ -90,6 +92,8 @@
 
                   className: 'hd-btn',
 
+                  'aria-pressed': diffMode === 'split',
+
                   style: diffMode === 'split' ? S.btnOn : S.btn, type: 'button',
 
                   onClick: () => setDiffMode('split'),
@@ -99,6 +103,8 @@
                 h('button', {
 
                   className: 'hd-btn',
+
+                  'aria-pressed': diffMode === 'unified',
 
                   style: diffMode === 'unified' ? S.btnOn : S.btn, type: 'button',
 
@@ -161,6 +167,8 @@
                                 key: side,
 
                                 className: 'hd-btn',
+
+                                'aria-pressed': pick === side,
 
                                 style: pick === side ? S.btnOn : S.btn,
 

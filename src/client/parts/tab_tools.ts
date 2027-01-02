@@ -5,6 +5,7 @@
         function renderTabTools(): any {
           const subTab = (id: string, label: string, onClick: () => void): any => h('button', {
             key: id, className: 'hd-btn', type: 'button',
+            'aria-pressed': toolsTab === id,
             style: toolsTab === id ? S.btnOn : S.btn,
             onClick: () => { setToolsTab(id); onClick() },
           }, label)

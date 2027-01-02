@@ -96,11 +96,13 @@
             const tabs = h('div', { className: 'hd-tabbar', style: { ...S.tabBar, marginTop: '0', paddingBottom: '0', borderBottom: 'none' } },
               h('button', {
                 key: 'all', className: 'hd-btn', type: 'button',
+                'aria-pressed': active === 'all',
                 style: active === 'all' ? S.tabOn : S.tab,
                 onClick: () => setKbKindFilter('all'),
               }, `全部 ${totalAll}`),
               nonEmpty.map((g: any) => h('button', {
                 key: g.kind, className: 'hd-btn', type: 'button',
+                'aria-pressed': active === g.kind,
                 style: active === g.kind ? S.tabOn : S.tab,
                 onClick: () => setKbKindFilter(g.kind),
               }, `${g.label} ${g.count}`)),
@@ -150,8 +152,18 @@
                 // 新建知识（面板早先只能改已有文档，没法新建）
                 h('button', {
                   className: 'hd-btn', style: newMode ? S.btnOn : S.btn, type: 'button',
+                  'aria-pressed': newMode,
                   title: '新建一条知识（走审查，批准后才落库）',
-                  onClick: () => setNewMode(!newMode),
+                  onClick: () => {
+                    // 已经填了内容再点取消：先确认，避免手滑丢草稿
+                    if (newMode && newDirty) {
+                      ask('新建知识表单里还有未提交的内容，确定取消吗？', () => {
+                        setNewMode(false); setNewTitle(''); setNewBody(''); setNewSource('')
+                      })
+                      return
+                    }
+                    setNewMode(!newMode)
+                  },
                 }, newMode ? '取消新建' : '新建知识'),
               ),
 
@@ -229,11 +241,14 @@
                         key: 'hs-' + id, className: 'hd-btn', type: 'button',
                         'aria-pressed': hitSort === id,
                         style: hitSort === id ? S.btnOn : S.btn,
-                        onClick: () => { setHitSort(id); void doSearch(query) },
+                        // 传参：同一事件里 hitSort 闭包还是旧值，不传会按旧排序重查
+                        onClick: () => { setHitSort(id); void doSearch(query, id) },
                       }, label)),
                     ),
                     h('div', { className: 'hd-scroll', style: S.docGrid },
-                      hits.length
+                      searching
+                        ? Skeleton(S, 3, '正在检索知识')
+                        : hits.length
                         ? hits.map((x) => clickRow(
                             x.slug, S.docCard, '打开：' + String(x.title ?? x.slug),
                             () => void openDoc(x.slug), 'hd-doc-card',
@@ -252,11 +267,13 @@
                       h('span', { style: S.meta }, '排序'),
                       h('button', {
                         className: 'hd-btn', type: 'button',
+                        'aria-pressed': kbSort === 'updated',
                         style: kbSort === 'updated' ? S.btnOn : S.btn,
                         onClick: () => setKbSort('updated'),
                       }, '最近更新'),
                       h('button', {
                         className: 'hd-btn', type: 'button',
+                        'aria-pressed': kbSort === 'title',
                         style: kbSort === 'title' ? S.btnOn : S.btn,
                         onClick: () => setKbSort('title'),
                       }, '标题'),

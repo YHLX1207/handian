@@ -20,6 +20,7 @@
           let content: any = null
           const sub = (id: string, label: string): any => h('button', {
             key: id, className: 'hd-btn', type: 'button',
+            'aria-pressed': auditTab === id,
             style: auditTab === id ? S.btnOn : S.btn,
             onClick: () => { setAuditTab(id); if (id === 'knowledge') loadKnowledgeReview() },
           }, label)

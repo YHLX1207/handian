@@ -314,6 +314,7 @@
         function renderTabSettings(): any {
           const subTab = (id: string, label: string): any => h('button', {
             key: id, className: 'hd-btn', type: 'button',
+            'aria-pressed': settingsTab === id,
             style: settingsTab === id ? S.btnOn : S.btn,
             onClick: () => setSettingsTab(id),
           }, label)

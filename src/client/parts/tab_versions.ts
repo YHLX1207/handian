@@ -44,6 +44,7 @@
                       h('span', { style: S.meta }, v.note || ''),
                       h('button', {
                         className: 'hd-btn',
+                        'aria-pressed': verA === v.stamp,
                         style: verA === v.stamp ? S.btnOn : S.btn, type: 'button',
                         onClick: () => vsel(v.stamp),
                       }, '对比'),
@@ -62,11 +63,13 @@
                   h('div', { style: S.bar },
                     h('button', {
                       className: 'hd-btn',
+                      'aria-pressed': diffMode === 'split',
                       style: diffMode === 'split' ? S.btnOn : S.btn, type: 'button',
                       onClick: () => setDiffMode('split'),
                     }, '并排'),
                     h('button', {
                       className: 'hd-btn',
+                      'aria-pressed': diffMode === 'unified',
                       style: diffMode === 'unified' ? S.btnOn : S.btn, type: 'button',
                       onClick: () => setDiffMode('unified'),
                     }, '统一'),
