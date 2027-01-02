@@ -144,4 +144,4 @@ lib/           构建产物（gitignore，由 scripts/build.mjs 生成）
 
 ## 许可
 
-MIT License；详见 [LICENSE](LICENSE)。
+Apache License 2.0；详见 [LICENSE](LICENSE) 与 [NOTICE](NOTICE)。
