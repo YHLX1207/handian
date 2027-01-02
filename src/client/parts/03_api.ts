@@ -1,40 +1,49 @@
     // ── 取数 ────────────────────────────────────────────────────────
 
+    /** 把 HTTP 状态与后端返回的错误信息整理成人能看懂的一句话。 */
+    function httpErrorMessage(status: number, data: any): string {
+      const serverMsg = data && typeof data === 'object'
+        ? String(data.error || data.message || '').trim()
+        : ''
+      if (serverMsg) return serverMsg
+      if (status === 404) return '宿主未注册 /handian/api 路由（桌面版可能没有 webServer 服务）'
+      if (status === 409) return '操作冲突：内容刚有变动，请刷新后再试'
+      if (status >= 500) return `服务端处理失败（HTTP ${status}），请稍后重试或查看宿主日志`
+      return `请求失败（HTTP ${status}）`
+    }
+
+    /** 发请求并统一处理：断网提示、非 JSON 响应、HTTP 错误里的业务原因。 */
+    async function requestJson(path: string, init?: Record<string, unknown>): Promise<any> {
+      let res: any
+      try {
+        res = await fetch(path, { credentials: 'same-origin', ...(init || {}) })
+      } catch {
+        throw new Error('连不上汉典后端服务：请确认宿主插件已正常加载（或网络中断）')
+      }
+      let data: any = null
+      try { data = await res.json() } catch { /* 非 JSON 响应（如 502 HTML）则走状态码兜底 */ }
+      if (!res.ok) throw new Error(httpErrorMessage(res.status, data))
+      if (data && data.ok === false) {
+        throw new Error(String(data.error || data.message || '操作未成功（接口返回失败）'))
+      }
+      return data
+    }
+
     /** GET。失败时把原因带回去，不静默。 */
     async function api(path: string, params?: Record<string, string>): Promise<any> {
       const qs = new URLSearchParams(params || {}).toString()
       const url = path + (qs ? '?' + qs : '')
-      const res = await fetch(url, { credentials: 'same-origin' })
-      if (!res.ok) {
-        throw new Error(
-          res.status === 404
-            ? '宿主未注册 /handian/api 路由（桌面版可能没有 webServer 服务）'
-            : 'HTTP ' + res.status,
-        )
-      }
-      const data = await res.json()
-      if (data && data.ok === false) throw new Error(data.error || '接口返回失败')
+      const data = await requestJson(url)
       return data && typeof data === 'object' && 'value' in data ? data.value : data
     }
 
-    /**
-     * POST。
-     *
-     * ⚠️ 宿主的分发器早先**只传 query、从不读 body**，所有 POST 收到的都是空对象
-     * （导入报「没有可导入的内容」、设置写入静默失效）。GET 全正常，
-     * 只有 POST 悄悄不生效 —— 已在 host/index.ts 修好。这里照常发 JSON。
-     */
+    /** POST：发 JSON body；错误统一经 requestJson 转成可读信息。 */
     async function post(path: string, body?: Record<string, unknown>): Promise<any> {
-      const res = await fetch(path, {
+      return requestJson(path, {
         method: 'POST',
-        credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body ?? {}),
       })
-      if (!res.ok) throw new Error('HTTP ' + res.status)
-      const data = await res.json()
-      if (data && data.ok === false) throw new Error(data.error || '接口返回失败')
-      return data
     }
 
     /**

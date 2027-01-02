@@ -50,7 +50,7 @@
                       h('button', {
                         className: 'hd-btn',
                         style: S.btnDanger, type: 'button',
-                        onClick: () => ask(`回退到 ${v.stamp}？当前内容会先存一个恢复点。`,
+                        disabled: busy, onClick: () => ask(`回退到 ${v.stamp}？当前内容会先存一个恢复点。`,
                           () => void doRestore(v.stamp)),
                       }, '回退'),
                     ),

@@ -192,7 +192,7 @@
                           ? h('button', {
                               className: 'hd-btn',
                               style: S.btnDanger, type: 'button',
-                              onClick: () => ask('迁移派生态到新目录？会先自动备份，校验通过才切指针。',
+                              disabled: busy, onClick: () => ask('迁移派生态到新目录？会先自动备份，校验通过才切指针。',
                                 () => void doMigrate()),
                             }, `确认迁移（${storagePre.files} 文件 / ${(storagePre.bytes / 1024).toFixed(0)} KB）`)
                           : h('div', { style: S.err }, '预检未通过，不能迁移'),
@@ -219,7 +219,7 @@
               }, '现在备份一份'),
               h('button', {
                 className: 'hd-btn', style: S.btn, type: 'button',
-                onClick: () => ask('只保留最新 5 份备份？\n\n更早的会被删除，无法恢复。', () => void pruneBackupsNow(5)),
+                disabled: busy, onClick: () => ask('只保留最新 5 份备份？\n\n更早的会被删除，无法恢复。', () => void pruneBackupsNow(5)),
               }, '清理旧备份（保留 5 份）'),
             ),
             backups.length > 1

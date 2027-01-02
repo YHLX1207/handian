@@ -169,6 +169,9 @@
         const [editMode, setEditMode] = useState(false)
         const [editBody, setEditBody] = useState('')
         const [editTitle, setEditTitle] = useState('')
+        /** 知识编辑是否相对原文档有未提交修改（改回原值不算脏）。 */
+        const editDirty = !!(editMode && doc
+          && (editBody !== (doc.body || '') || editTitle !== (doc.title || '')))
         const [editDiff, setEditDiff] = useState<StructuredDiff | null>(null)
 
         // 导入导出
@@ -182,6 +185,11 @@
 
         // 确认条：破坏性操作先问一句
         const [confirmAsk, setConfirmAsk] = useState<{ text: string; run: () => void } | null>(null)
+        /** 需要二次确认的动作：已有确认条时忽略新请求并提示，避免后一个悄悄顶掉前一个。 */
+        const ask = (text: string, run: () => void): void => {
+          if (confirmAsk) { pushToast('请先处理当前待确认的操作提示', 'info'); return }
+          setConfirmAsk({ text, run })
+        }
 
         /**
          * 「重试」用的自增键。
@@ -206,14 +214,23 @@
          * 现在：toast 照弹（即时反馈），**同时**把消息留在 `err` 里 ——
          * 既让内联错误带真正工作，也让兜底分支能区分「加载中」与「加载失败」。
          */
-        const guard = useCallback(async (fn: () => Promise<void>) => {
-          setBusy(true); setErr(''); setMsg('')
-          try { await fn() } catch (e) {
+        const guard = useCallback(async (fn: () => Promise<any>, opts?: { quiet?: boolean }) => {
+          const quiet = opts?.quiet === true
+          // quiet 用于打字搜索、行内查三源等纯查询：不占全局 busy、不清动作错误，
+          // 避免后台查询和写操作并发时互相顶掉 busy 或把页面错误抹掉。
+          if (quiet) setSearchBusy(true)
+          else { setBusy(true); setErr(''); setMsg('') }
+          try { return await fn() } catch (e) {
             const msg = String((e as Error)?.message ?? e)
-            setErr(msg)
+            if (!quiet) setErr(msg)
             pushToast(msg, 'error')
-          } finally { setBusy(false) }
+            return undefined
+          } finally {
+            if (quiet) setSearchBusy(false)
+            else setBusy(false)
+          }
         }, [])
+        const [searchBusy, setSearchBusy] = useState(false)
 
         // ── 取数动作 ──────────────────────────────────────────────
 
@@ -230,7 +247,8 @@
           if (seq !== searchCtrl.seq) return
           setHits(d.results || [])
           setDoc(null)
-        }), [guard, searchCtrl, hitSort])
+          return d
+        }, { quiet: true }), [guard, searchCtrl, hitSort])
 
         /** 输入防抖：停 250ms 再查；清空时立即清结果并回到分类浏览。 */
         const scheduleSearch = useCallback((value: string) => {
@@ -247,12 +265,19 @@
           }, 250)
         }, [searchCtrl, doSearch, loadGroups])
 
-        const openDoc = useCallback((slug: string) => guard(async () => {
-          const d = await api('/handian/api/doc', { slug })
-          setDoc(d.document || null)
-          setVerSlug(slug)          // 顺手把版本页的目标也设上
-          setEditMode(false)
-        }), [guard])
+        const openDoc = useCallback((slug: string) => {
+          const run = (): Promise<unknown> => guard(async () => {
+            const d = await api('/handian/api/doc', { slug })
+            setDoc(d.document || null)
+            setVerSlug(slug)          // 顺手把版本页的目标也设上
+            setEditMode(false)
+          })
+          if (editDirty && doc && doc.slug !== slug) {
+            ask('当前知识编辑尚未提交为候选，打开别的知识会丢失这些修改。确定打开吗？', () => { void run() })
+            return Promise.resolve()
+          }
+          return run()
+        }, [guard, editDirty, doc, ask])
 
         const loadReview = useCallback((status: string) => guard(async () => {
           /**
@@ -265,6 +290,7 @@
           const d = await api('/handian/api/review', { status, limit: '500' })
           setReview({ ...d, limit: 500 })
           setReviewStatus(status)
+          return d
         }), [guard])
 
         const loadDiff = useCallback((id: string) => guard(async () => {
@@ -285,7 +311,7 @@
          * `doReview(p.id, 'unreject')` —— 落进 else 分支，**候选确实退回了待审，
          * toast 却写「已拒绝」**，提示与操作相反。
          */
-        const doReview = useCallback((id: string, action: 'approve' | 'reject' | 'unreject', note?: string) =>
+        const doReview = useCallback((id: string, action: 'approve' | 'reject' | 'unreject', note?: string, openNext = false) =>
           guard(async () => {
             const d = await post('/handian/api/review', {
               action, id, ...(note ? { note } : {}),
@@ -296,14 +322,37 @@
                   : '已退回待审',
             )
             if (d.counts) setReview((prev: any) => ({ ...prev, counts: d.counts }))
+            const fresh = await loadReview(reviewStatus)
+            if (openNext && action !== 'unreject') {
+              const list: any[] = Array.isArray(fresh?.proposals) ? fresh.proposals : []
+              const nextP = list.find((x) => x?.id && x.id !== id) || null
+              if (nextP) {
+                await loadDiff(String(nextP.id))
+                return
+              }
+              pushToast('这是最后一条候选了，已返回列表', 'info')
+            }
             setDiffId(''); setDiffData(null)
-            await loadReview(reviewStatus)
-          }), [guard, loadReview, reviewStatus])
+          }), [guard, loadReview, reviewStatus, loadDiff])
 
         const doBulk = useCallback((ids: string[], action: 'approve' | 'reject') =>
           guard(async () => {
             const d = await post('/handian/api/review', { action, ids })
-            pushToast(`批量${action === 'approve' ? '批准' : '拒绝'}：成功 ${d.ok ?? 0}/${d.total ?? ids.length}`)
+            const label = action === 'approve' ? '批准' : '拒绝'
+            const results: any[] = Array.isArray(d.results) ? d.results : []
+            const fails = results.filter((r) => r && !r.ok)
+            const okCount = typeof d.ok === 'number' ? d.ok : results.filter((r) => r?.ok).length
+            if (fails.length) {
+              const why = fails.slice(0, 3).map((f) => `${String(f.id).slice(0, 8)}：${f.error || '失败'}`).join('；')
+              pushToast(`批量${label}：成功 ${okCount}，失败 ${fails.length} 条（${why}${fails.length > 3 ? '…' : ''}）`, 'error')
+              // 只保留失败项的勾选，方便用户直接重试失败的这几条
+              const failIds = new Set(fails.map((f) => String(f.id)))
+              setReviewChecked((prev: string[]) => prev.filter((x) => failIds.has(x)))
+            } else {
+              pushToast(`批量${label}完成：成功 ${okCount} 条${d.message ? '（' + d.message + '）' : ''}`)
+              setReviewChecked([])
+            }
+            if (d.message && fails.length) pushToast(String(d.message), 'info')
             if (d.counts) setReview((prev: any) => ({ ...prev, counts: d.counts }))
             await loadReview(reviewStatus)
           }), [guard, loadReview, reviewStatus])
@@ -466,6 +515,10 @@
         const [newBody, setNewBody] = useState('')
         const [newKind, setNewKind] = useState('issue')
         const [newSource, setNewSource] = useState('')
+        /** 新建知识表单是否填了未提交内容。 */
+        const newDirty = !!(newMode && (newTitle.trim() || newBody.trim() || newSource.trim()))
+        /** 面板内任一未保存改动（译文审查修改 / 知识编辑 / 新建表单）。 */
+        const anyDirty = Object.keys(auditEdits || {}).length > 0 || editDirty || newDirty
 
         const submitNew = useCallback(() => guard(async () => {
           if (!newTitle.trim()) throw new Error('标题不能为空')
@@ -578,7 +631,8 @@
           if (!text.trim()) { pushToast('这条没有新英文可查', 'error'); return }
           const res = await api('/handian/api/look', exclude ? { text, exclude } : { text })
           setModDiffLook({ id, res })
-        }), [guard])
+          return res
+        }, { quiet: true }), [guard])
 
         /** 待审查文件清单（带 check.py 摘要）。 */
         const loadAuditList = useCallback(() => guard(async () => {
@@ -669,6 +723,19 @@
 
         // ── 切页时按需加载 ─────────────────────────────────────────
 
+        // 浏览器刷新 / 关闭面板前兜底提醒（仅在有未保存改动时挂载监听）
+        useEffect(() => {
+          if (!anyDirty) return
+          const w: any = typeof window !== 'undefined' ? window : null
+          if (!w || typeof w.addEventListener !== 'function') return
+          const onBeforeUnload = (e: any): void => {
+            e?.preventDefault?.()
+            if (e) e.returnValue = ''
+          }
+          w.addEventListener('beforeunload', onBeforeUnload)
+          return () => { w.removeEventListener?.('beforeunload', onBeforeUnload) }
+        }, [anyDirty])
+
         useEffect(() => {
           if (!open) return
           report('tab', { id: tab })
@@ -683,8 +750,6 @@
         // 每次渲染重建六十多个对象纯属白费。这里只按 initialOpen 取一份。
         const S = stylesFor(initialOpen)
 
-        /** 需要二次确认的动作。 */
-        const ask = (text: string, run: () => void): void => setConfirmAsk({ text, run })
 
         // ── 各区块 ─────────────────────────────────────────────────
 
@@ -744,31 +809,46 @@
           ? h(TabBar, {
               key: 'tabs', tabs: TABS, active: tab, compact: !initialOpen, S,
               onSelect: (id: string) => {
-                // 审查页有未保存修改时，切走先确认（否则那些改动会静默丢失）
-                const dirty = tab === 'review' && id !== 'review'
-                  ? Object.keys(auditEdits || {}).length
-                  : 0
-                if (dirty > 0) {
-                  ask(`审查页有 ${dirty} 条未保存的修改，切到别的页签会丢失。`, () => {
+                // 任何页签有未保存修改时，切走先确认（否则这些改动会静默丢失）
+                if (id !== tab && anyDirty) {
+                  const items: string[] = []
+                  if (tab === 'review' && Object.keys(auditEdits || {}).length > 0) {
+                    items.push(`审查页的 ${Object.keys(auditEdits).length} 条修改`)
+                  }
+                  if (editDirty) items.push('知识编辑内容')
+                  if (newDirty) items.push('新建知识表单')
+                  ask(`${items.join('、')}有未保存的修改，切到别的页签会丢失。确定离开吗？`, () => {
                     setAuditEdits({})
+                    setEditMode(false)
+                    setNewMode(false)
                     setTab(id)
-                    pushToast('')
                   })
                   return
                 }
-                setTab(id); pushToast('')
+                setTab(id)
               },
             })
           : null
 
-        const errLine = err ? h('div', { key: 'err', style: S.err }, err) : null
+        const errLine = err ? h('div', { key: 'err', role: 'alert', style: { ...S.err, marginTop: '8px', marginBottom: 0 } }, err) : null
 
         const confirmLine = confirmAsk
-          ? h('div', { key: 'cf', style: S.confirmBar },
-              h('span', null, confirmAsk.text),
+          ? h('div', {
+              key: 'cf', role: 'alertdialog', 'aria-modal': 'false', 'aria-label': '操作确认',
+              style: S.confirmBar,
+              onKeyDown: (e: any) => {
+                if (e?.key === 'Escape') { e.preventDefault(); setConfirmAsk(null) }
+              },
+            },
+              h('span', { style: { flex: '1 1 260px', whiteSpace: 'pre-wrap' as const } }, confirmAsk.text),
               h('button', {
                 className: 'hd-btn',
                 style: S.btnDanger, type: 'button',
+                ref: (el: any) => {
+                  try {
+                    if (el && typeof el.focus === 'function' && (typeof document === 'undefined' || document.activeElement !== el)) el.focus()
+                  } catch { /* 非 DOM 测试环境忽略 */ }
+                },
                 onClick: () => { const r = confirmAsk.run; setConfirmAsk(null); r() },
               }, '确定'),
               h('button', {
@@ -854,7 +934,7 @@
         // 之前所有东西塞在一个带边框的盒子里，长内容只能在盒子里滚，观感像弹窗而非页面。
         const css = h('style', { key: 'hd-css' }, PANEL_CSS)
         const inner = [
-          errLine,
+          ...(initialOpen ? [] : [errLine]),
           confirmLine,
           contentHead,
           // display: contents：语义上是 tabpanel，布局上不额外多一层盒子
@@ -870,7 +950,7 @@
         if (initialOpen) {
           return h('div', { className: 'hd-page', style: S.page }, [
             css,
-            h('div', { style: S.pageHead }, [head, tabs]),
+            h('div', { style: S.pageHead }, [head, tabs, errLine]),
             h('div', { className: 'hd-scroll', style: S.pageScroll },
               h('div', { style: S.pageContent }, inner)),
             toast,
@@ -899,7 +979,7 @@
       __test: {
         renderMarkdown, renderInline, safeHref, DiffView, makePanel, TabBar, TABS: TAB_LIST,
         buildMerged, countChangeRows, hasFold,
-        toastState, pushToast, removeToast, ToastHost,
+        toastState, pushToast, removeToast, ToastHost, api, post,
       },
       /**
        * 注册 UI。

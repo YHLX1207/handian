@@ -229,7 +229,13 @@
                   className: 'hd-field', style: { ...S.input, flex: '1 1 360px', height: '28px', padding: '0 9px' },
                   'aria-label': '译文（key ' + id + '）',
                   value: cur,
-                  onChange: (ev: any) => setAuditEdits({ ...auditEdits, [id]: ev.target.value }),
+                  onChange: (ev: any) => {
+                    const v = String(ev.target.value ?? '')
+                    const next = { ...auditEdits }
+                    if (v === String(e.zh ?? '')) delete next[id]
+                    else next[id] = v
+                    setAuditEdits(next)
+                  },
                 }),
                 edits[id] !== undefined
                   ? h('button', { className: 'hd-btn', style: S.btn, type: 'button', onClick: () => { const n = { ...auditEdits }; delete n[id]; setAuditEdits(n) } }, '还原')
@@ -282,8 +288,7 @@
           // 吸顶操作条：文件身份 + 保存 / 通过 / 返回常驻（1322 条时不用滚回顶部）
           const stickyBar = h('div', { style: { ...panelCard, ...S.auditSticky } },
             h('div', { style: S.bar },
-              h('button', { className: 'hd-btn', style: S.btn, type: 'button', onClick: () =>
-                confirmLeave(() => { setAuditEdits({}); setAuditFile(null); setAuditInfo(null); void loadAuditList() }) }, '← 返回列表'),
+              h('button', { className: 'hd-btn', style: S.btn, type: 'button', disabled: busy, onClick: () => confirmLeave(() => { setAuditEdits({}); setAuditFile(null); setAuditInfo(null); void loadAuditList() }) }, '← 返回列表'),
               h('strong', null, meta.name || auditFile),
               h('span', { style: S.pill }, meta.lane || ''),
               h('span', { style: S.pillAdd }, `条目 ${meta.entries ?? entries.length}`),
@@ -307,13 +312,14 @@
               }, '重新读取'),
               h('button', {
                 className: 'hd-btn', style: dirtyCount ? S.btnOn : S.btn, type: 'button',
-                disabled: !dirtyCount,
+                disabled: busy || !dirtyCount,
                 onClick: () => void saveAuditCurrent(),
               }, `保存修改${dirtyCount ? '（' + dirtyCount + '）' : ''}`),
               h('button', {
                 className: 'hd-btn', style: S.btnOn, type: 'button',
-                onClick: () => {
-                  const n = dirtyCount
+                disabled: busy,
+                  onClick: () => {
+                    const n = dirtyCount
                   ask(`审查通过「${meta.name || auditFile}」？\n\n${n ? `会先保存 ${n} 条修改，` : ''}再跑 check.py：0 error 才移入 待上传；不过就留在待审查、不写盘。`,
                     () => void passAuditCurrent())
                 },

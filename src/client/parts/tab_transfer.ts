@@ -14,11 +14,11 @@
                 onChange: (e: any) => setImportText(e.target.value),
               }),
               h('div', { style: S.bar },
-                h('button', { className: 'hd-btn', style: S.btn, type: 'button', onClick: () => void doImport(true) }, '预演'),
+                h('button', { className: 'hd-btn', style: S.btn, type: 'button', disabled: busy, onClick: () => void doImport(true) }, '预演'),
                 h('button', {
                   className: 'hd-btn',
                   style: S.btnOn, type: 'button',
-                  onClick: () => ask('真的导入？导入的条目会进审查队列（草稿状态）。',
+                  disabled: busy, onClick: () => ask('真的导入？导入的条目会进审查队列（草稿状态）。',
                     () => void doImport(false)),
                 }, '导入'),
                 h('button', {
@@ -55,7 +55,7 @@
                 }, '预演（磁盘）'),
                 h('button', {
                   className: 'hd-btn', style: S.btnOn, type: 'button',
-                  onClick: () => ask('按磁盘上的 .md 重建索引？\n\n导入的条目会进审查队列（草稿状态），同名跳过。',
+                  disabled: busy, onClick: () => ask('按磁盘上的 .md 重建索引？\n\n导入的条目会进审查队列（草稿状态），同名跳过。',
                     () => void doImportFiles(false)),
                 }, '按磁盘导入'),
                 importRes?.mode === 'files'

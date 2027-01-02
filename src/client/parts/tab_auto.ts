@@ -30,6 +30,7 @@
                 }, '预演'),
                 h('button', {
                   className: 'hd-btn', style: S.btn, type: 'button',
+                  disabled: busy,
                   onClick: () => {
                     if (!autoFile.trim()) { pushToast('先填要跑的文件', 'error'); return }
                     ask('真跑并写入 待审查？\n\n只写 待审查/新译 或 待审查/回流；check.py 不过整批不写。',

@@ -375,18 +375,28 @@
                       style: S.btnOn, type: 'button',
 
                       onClick: () => ask('批准这条候选？会写入知识库。', () => void doReview(diffId, 'approve')),
-
-                    }, '批准'),
-
-                    h('button', {
-
-                      className: 'hd-btn',
-
-                      style: S.btnDanger, type: 'button',
-
-                      onClick: () => ask('拒绝这条候选？', () => void doReview(diffId, 'reject')),
-
-                    }, '拒绝'),
+                        disabled: busy,
+                      }, '批准'),
+                      h('button', {
+                        className: 'hd-btn',
+                        style: S.btnDanger, type: 'button',
+                        disabled: busy,
+                        onClick: () => ask('拒绝这条候选？', () => void doReview(diffId, 'reject')),
+                      }, '拒绝'),
+                      h('button', {
+                        className: 'hd-btn',
+                        style: S.btnOn, type: 'button',
+                        title: '批准后自动打开队列里的下一条候选，适合连续审查',
+                        disabled: busy,
+                        onClick: () => ask('批准这条并打开下一条候选？', () => void doReview(diffId, 'approve', undefined, true)),
+                      }, '批准并看下一条'),
+                      h('button', {
+                        className: 'hd-btn',
+                        style: S.btn, type: 'button',
+                        title: '拒绝后自动打开队列里的下一条候选',
+                        disabled: busy,
+                        onClick: () => ask('拒绝这条并打开下一条候选？', () => void doReview(diffId, 'reject', undefined, true)),
+                      }, '拒绝并看下一条'),
 
                   ),
 
@@ -501,13 +511,7 @@
 
                     h('button', {
 
-                      className: 'hd-btn',
-
-                      style: S.btnOn, type: 'button',
-
-                      onClick: () => {
-
-                        const ids = checked.length ? checked : pendingIds
+                      className: 'hd-btn', style: S.btnOn, type: 'button', disabled: busy || !(checked.length || pendingIds.length), onClick: () => { const ids = checked.length ? checked : pendingIds
 
                         ask(`批量批准这 ${ids.length} 条？`, () => void doBulk(ids, 'approve'))
 
@@ -517,13 +521,7 @@
 
                     h('button', {
 
-                      className: 'hd-btn',
-
-                      style: S.btnDanger, type: 'button',
-
-                      onClick: () => {
-
-                        const ids = checked.length ? checked : pendingIds
+                      className: 'hd-btn', style: S.btnDanger, type: 'button', disabled: busy || !(checked.length || pendingIds.length), onClick: () => { const ids = checked.length ? checked : pendingIds
 
                         ask(`批量拒绝这 ${ids.length} 条？`, () => void doBulk(ids, 'reject'))
 
@@ -603,7 +601,7 @@
 
                               style: S.btnOn, type: 'button',
 
-                              onClick: () => ask('批准这条候选？', () => void doReview(p.id, 'approve')),
+                              disabled: busy, onClick: () => ask('批准这条候选？', () => void doReview(p.id, 'approve')),
 
                             }, '批准')
 
@@ -617,7 +615,7 @@
 
                               style: S.btnDanger, type: 'button',
 
-                              onClick: () => ask('拒绝这条候选？', () => void doReview(p.id, 'reject')),
+                              disabled: busy, onClick: () => ask('拒绝这条候选？', () => void doReview(p.id, 'reject')),
 
                             }, '拒绝')
 
@@ -644,6 +642,8 @@
                               className: 'hd-btn',
 
                               style: S.btn, type: 'button',
+
+                              disabled: busy,
 
                               title: '退回待审，重新进入审查队列',
 

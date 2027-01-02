@@ -5,7 +5,10 @@
             // ── 编辑态：改完**提交为候选**，不直接写库（守 S1） ──
             content = h('div', { key: 'ed', style: { display: 'flex', flexDirection: 'column', gap: '6px' } },
               h('div', { style: S.bar },
-                h('button', { className: 'hd-btn', style: S.btn, type: 'button', onClick: () => setEditMode(false) }, '← 取消'),
+                h('button', { className: 'hd-btn', style: S.btn, type: 'button', onClick: () => {
+                    if (editDirty) ask('编辑内容有未保存的修改，确定放弃并退出编辑？', () => { setEditMode(false); setEditBody(''); setEditTitle('') })
+                    else setEditMode(false)
+                  } }, '← 取消'),
                 h('strong', null, '编辑：' + (doc.title || doc.slug)),
                 h('span', { style: S.pillMod }, '提交后会进审查队列'),
               ),
@@ -28,6 +31,7 @@
                 h('button', {
                   className: 'hd-btn',
                   style: S.btnOn, type: 'button',
+                  disabled: busy,
                   onClick: () => ask('提交为候选？不会直接改库，要去「审查」里批准才生效。',
                     () => void submitEdit()),
                 }, '提交为候选'),
@@ -205,7 +209,7 @@
                     h('div', { style: S.bar },
                       h('button', {
                         className: 'hd-btn', style: S.btnOn, type: 'button',
-                        onClick: () => void submitNew(),
+                        disabled: busy, onClick: () => void submitNew(),
                       }, '提交候选'),
                       h('span', { style: S.meta }, 'P6：没有来源的知识不进库'),
                     ),
